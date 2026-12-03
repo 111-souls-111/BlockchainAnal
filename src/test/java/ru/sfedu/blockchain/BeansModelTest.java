@@ -1,0 +1,183 @@
+package ru.sfedu.blockchain;
+
+import org.junit.Test;
+import ru.sfedu.blockchain.beans.Address;
+import ru.sfedu.blockchain.beans.Anomaly;
+import ru.sfedu.blockchain.beans.BaseEntity;
+import ru.sfedu.blockchain.beans.Block;
+import ru.sfedu.blockchain.beans.HistoryContent;
+import ru.sfedu.blockchain.beans.IndexerStatus;
+import ru.sfedu.blockchain.beans.LogEvent;
+import ru.sfedu.blockchain.beans.Reorganization;
+import ru.sfedu.blockchain.beans.Token;
+import ru.sfedu.blockchain.beans.TokenTransfer;
+import ru.sfedu.blockchain.beans.Transaction;
+import ru.sfedu.blockchain.beans.enums.AnomalyType;
+import ru.sfedu.blockchain.beans.enums.EntityType;
+import ru.sfedu.blockchain.beans.enums.IndexerState;
+import ru.sfedu.blockchain.beans.enums.Status;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.Collections;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * Тесты модели предметной области: наследование, геттеры/сеттеры, enum'ы.
+ * System.out.println разрешён только в тестах.
+ */
+public class BeansModelTest {
+
+    @Test
+    public void testBaseEntityInheritance() {
+        LocalDateTime created = LocalDateTime.of(2026, 1, 15, 12, 0);
+        Block block = new Block(10L, "0xblock");
+
+        assertTrue("Block должен наследоваться от BaseEntity", block instanceof BaseEntity);
+        block.setId(1L);
+        block.setCreatedDate(created);
+
+        assertEquals(Long.valueOf(1L), block.getId());
+        assertEquals(created, block.getCreatedDate());
+        System.out.println("Block с унаследованными полями: id=" + block.getId()
+                + ", createdDate=" + block.getCreatedDate());
+    }
+
+    @Test
+    public void testAllBlockchainEntitiesExtendBaseEntity() {
+        assertTrue(new Block() instanceof BaseEntity);
+        assertTrue(new Transaction() instanceof BaseEntity);
+        assertTrue(new Address() instanceof BaseEntity);
+        assertTrue(new TokenTransfer() instanceof BaseEntity);
+        assertTrue(new LogEvent() instanceof BaseEntity);
+    }
+
+    @Test
+    public void testBlockGettersAndSetters() {
+        Block block = new Block();
+        block.setBlockNumber(42L);
+        block.setBlockHash("0xhash");
+        block.setParentHash("0xparent");
+        block.setTimestamp(LocalDateTime.of(2026, 2, 1, 10, 30));
+        block.setTxCount(7);
+
+        assertEquals(Long.valueOf(42L), block.getBlockNumber());
+        assertEquals("0xhash", block.getBlockHash());
+        assertEquals("0xparent", block.getParentHash());
+        assertEquals(Integer.valueOf(7), block.getTxCount());
+        assertNotNull(block.getTimestamp());
+    }
+
+    @Test
+    public void testTransactionGettersAndSetters() {
+        Transaction tx = new Transaction("0xtx", new BigDecimal("15.75"));
+        tx.setBlockNumber(5L);
+        tx.setFromAddress("0xfrom");
+        tx.setToAddress("0xto");
+        tx.setStatus(Boolean.TRUE);
+
+        assertEquals("0xtx", tx.getTxHash());
+        assertEquals(new BigDecimal("15.75"), tx.getValue());
+        assertEquals(Long.valueOf(5L), tx.getBlockNumber());
+        assertEquals("0xfrom", tx.getFromAddress());
+        assertEquals("0xto", tx.getToAddress());
+        assertTrue(tx.getStatus());
+    }
+
+    @Test
+    public void testAddressGettersAndSetters() {
+        Address address = new Address("0xaddr", Boolean.TRUE);
+        address.setBalance(new BigDecimal("100.00"));
+        address.setFirstSeen(LocalDateTime.of(2026, 3, 1, 9, 0));
+        address.setLastActive(LocalDateTime.of(2026, 3, 2, 9, 0));
+
+        assertEquals("0xaddr", address.getAddress());
+        assertTrue(address.isContract());
+        assertEquals(new BigDecimal("100.00"), address.getBalance());
+        assertNotNull(address.getFirstSeen());
+        assertNotNull(address.getLastActive());
+    }
+
+    @Test
+    public void testTokenTransferGettersAndSetters() {
+        TokenTransfer transfer = new TokenTransfer("0xtx", 1L, "0xcontract",
+                "0xfrom", "0xto", new BigDecimal("2.5"));
+
+        assertEquals("0xtx", transfer.getTxHash());
+        assertEquals(Long.valueOf(1L), transfer.getTokenId());
+        assertEquals("0xcontract", transfer.getContractAddress());
+        assertEquals(new BigDecimal("2.5"), transfer.getAmount());
+    }
+
+    @Test
+    public void testLogEventGettersAndSetters() {
+        LogEvent event = new LogEvent("0xtx", "0xcontract", "Transfer(address,address,uint256)", "0xdata");
+
+        assertEquals("0xtx", event.getTxHash());
+        assertEquals("0xcontract", event.getContractAddress());
+        assertNotNull(event.getEventSignature());
+        assertEquals("0xdata", event.getData());
+    }
+
+    @Test
+    public void testTokenGettersAndSetters() {
+        Token token = new Token(1L, "0xcontract", "USDT", "Tether", 6);
+
+        assertEquals(Long.valueOf(1L), token.getTokenId());
+        assertEquals("0xcontract", token.getContractAddress());
+        assertEquals("USDT", token.getSymbol());
+        assertEquals("Tether", token.getName());
+        assertEquals(Integer.valueOf(6), token.getDecimals());
+    }
+
+    @Test
+    public void testAnomalyUsesEnums() {
+        Anomaly anomaly = new Anomaly(EntityType.ADDRESS, "0xaddr",
+                AnomalyType.HIGH_FREQUENCY, "Too many transfers");
+
+        assertEquals(EntityType.ADDRESS, anomaly.getEntityType());
+        assertEquals("0xaddr", anomaly.getEntityId());
+        assertEquals(AnomalyType.HIGH_FREQUENCY, anomaly.getAnomalyType());
+        assertEquals("Too many transfers", anomaly.getDescription());
+    }
+
+    @Test
+    public void testHistoryContentDefaults() {
+        HistoryContent history = new HistoryContent();
+        assertNotNull("createdDate должна заполняться автоматически", history.getCreatedDate());
+
+        history.setId("uuid-1");
+        history.setClassName("Block");
+        history.setActor("system");
+        history.setMethodName("saveBlock");
+        history.setObject(Collections.singletonMap("blockNumber", 1L));
+        history.setStatus(Status.SUCCESS);
+
+        assertEquals("uuid-1", history.getId());
+        assertEquals("Block", history.getClassName());
+        assertEquals(Status.SUCCESS, history.getStatus());
+        assertFalse(history.getObject().isEmpty());
+    }
+
+    @Test
+    public void testReorganizationAndIndexerStatus() {
+        Reorganization reorg = new Reorganization(100L, "0xold", "0xnew");
+        assertEquals(Long.valueOf(100L), reorg.getBlockNumber());
+
+        IndexerStatus indexer = new IndexerStatus(250L, IndexerState.SYNCING);
+        assertEquals(Long.valueOf(250L), indexer.getLastProcessedBlock());
+        assertEquals(IndexerState.SYNCING, indexer.getStatus());
+    }
+
+    @Test
+    public void testEnumValues() {
+        assertEquals(3, AnomalyType.values().length);
+        assertEquals(3, EntityType.values().length);
+        assertEquals(2, Status.values().length);
+        assertEquals(3, IndexerState.values().length);
+    }
+}
