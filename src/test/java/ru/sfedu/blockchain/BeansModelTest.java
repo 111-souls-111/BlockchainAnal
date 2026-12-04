@@ -26,10 +26,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
-/**
- * Тесты модели предметной области: наследование, геттеры/сеттеры, enum'ы.
- * System.out.println разрешён только в тестах.
- */
 public class BeansModelTest {
 
     @Test

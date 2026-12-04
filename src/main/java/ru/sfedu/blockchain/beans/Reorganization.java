@@ -1,9 +1,5 @@
 package ru.sfedu.blockchain.beans;
 
-/**
- * Сущность Реорганизация.
- * Фиксирует замену блока при реорганизации цепочки.
- */
 public class Reorganization {
 
     private Long blockNumber;

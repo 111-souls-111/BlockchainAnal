@@ -3,10 +3,6 @@ package ru.sfedu.blockchain.beans;
 import ru.sfedu.blockchain.beans.enums.AnomalyType;
 import ru.sfedu.blockchain.beans.enums.EntityType;
 
-/**
- * Сущность Аномалия.
- * Описывает сигнал о подозрительной активности, найденный при анализе.
- */
 public class Anomaly {
 
     private EntityType entityType;

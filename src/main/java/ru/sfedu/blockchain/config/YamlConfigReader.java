@@ -7,19 +7,6 @@ import org.apache.log4j.Logger;
 import java.io.IOException;
 import java.io.Reader;
 
-/**
- * Чтение переменных окружения из файла формата YAML (через Jackson).
- * <p>
- * Пример:
- * <pre>
- * planets:
- *   - Земля
- * months:
- *   1: Январь
- * settings:
- *   actor: system
- * </pre>
- */
 public class YamlConfigReader implements IEnvironmentConfigReader {
 
     private static final Logger log = Logger.getLogger(YamlConfigReader.class);

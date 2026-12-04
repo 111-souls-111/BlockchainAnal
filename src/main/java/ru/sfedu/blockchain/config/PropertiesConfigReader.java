@@ -14,16 +14,6 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.stream.Collectors;
 
-/**
- * Чтение переменных окружения из файла формата properties.
- * <p>
- * Пример:
- * <pre>
- * planets=Земля,Сатурн,Марс,Венера
- * months.1=Январь
- * settings.actor=system
- * </pre>
- */
 public class PropertiesConfigReader implements IEnvironmentConfigReader {
 
     private static final Logger log = Logger.getLogger(PropertiesConfigReader.class);

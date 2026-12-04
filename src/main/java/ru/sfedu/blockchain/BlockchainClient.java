@@ -2,11 +2,8 @@ package ru.sfedu.blockchain;
 
 import org.apache.log4j.Logger;
 
-/**
- * Главный класс-клиент для взаимодействия с системой блокчейн-аналитики.
- */
 public class BlockchainClient {
-    
+
     private static final Logger log = Logger.getLogger(BlockchainClient.class);
 
     public BlockchainClient() {
@@ -26,14 +23,6 @@ public class BlockchainClient {
         log.info("Test INFO logging.");
     }
 
-    /**
-     * Метод бизнес-логики с проверкой входных данных.
-     * Если хэш пустой или null, выбрасывается исключение.
-     * 
-     * @param hash хэш блока
-     * @return строка с результатом поиска
-     * @throws IllegalArgumentException если хэш пустой или null
-     */
     public String validateAndFindBlock(String hash) {
         log.debug("validateAndFindBlock[1]: started with hash=" + hash);
         if (hash == null || hash.isEmpty()) {

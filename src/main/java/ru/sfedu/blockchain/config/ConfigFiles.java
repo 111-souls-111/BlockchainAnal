@@ -9,28 +9,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
-/**
- * Вспомогательный класс открытия файлов конфигурации.
- * Сначала ищет файл в файловой системе, затем — в classpath.
- */
 final class ConfigFiles {
 
     private ConfigFiles() {
     }
 
-    /**
-     * Открывает файл конфигурации для чтения в UTF-8.
-     *
-     * @param path путь в файловой системе или имя ресурса в classpath
-     * @return читатель содержимого файла
-     * @throws ConfigException если файл не найден или не может быть открыт
-     */
     static Reader open(String path) {
         if (path == null || path.isBlank()) {
             throw new ConfigException("Config path cannot be null or empty");
         }
 
         Path file = Paths.get(path);
+        // Сначала ищем файл в файловой системе, затем — в classpath.
         if (Files.isRegularFile(file)) {
             try {
                 return Files.newBufferedReader(file, StandardCharsets.UTF_8);

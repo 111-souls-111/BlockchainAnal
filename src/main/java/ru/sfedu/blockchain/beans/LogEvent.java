@@ -1,9 +1,5 @@
 package ru.sfedu.blockchain.beans;
 
-/**
- * Сущность Событие лога.
- * Описывает событие, сгенерированное смарт-контрактом.
- */
 public class LogEvent extends BaseEntity {
 
     private String txHash;

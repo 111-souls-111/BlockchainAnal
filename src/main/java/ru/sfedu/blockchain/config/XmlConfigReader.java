@@ -19,24 +19,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Чтение переменных окружения из файла формата XML (через DOM).
- * <p>
- * Пример:
- * <pre>
- * &lt;environment&gt;
- *   &lt;planets&gt;
- *     &lt;planet&gt;Земля&lt;/planet&gt;
- *   &lt;/planets&gt;
- *   &lt;months&gt;
- *     &lt;month number="1"&gt;Январь&lt;/month&gt;
- *   &lt;/months&gt;
- *   &lt;settings&gt;
- *     &lt;setting name="actor"&gt;system&lt;/setting&gt;
- *   &lt;/settings&gt;
- * &lt;/environment&gt;
- * </pre>
- */
 public class XmlConfigReader implements IEnvironmentConfigReader {
 
     private static final Logger log = Logger.getLogger(XmlConfigReader.class);
@@ -67,6 +49,7 @@ public class XmlConfigReader implements IEnvironmentConfigReader {
     private DocumentBuilder createBuilder() {
         try {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+            // Защита от XXE: запрещаем DOCTYPE и внешние сущности.
             factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
             factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
             factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
