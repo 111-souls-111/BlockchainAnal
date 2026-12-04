@@ -20,13 +20,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
-/**
- * Тесты generic-методов класса {@link DataOperations}.
- * System.out.println разрешён только в тестах.
- */
 public class DataOperationsTest {
 
-    // --- ТЕСТ 1: Блоки (findInList, позитивный сценарий) ---
     @Test
     public void testFindBlockInList() {
         List<Block> blocks = new ArrayList<>();
@@ -41,7 +36,6 @@ public class DataOperationsTest {
         assertEquals("0xhash200", found.get().getBlockHash());
     }
 
-    // --- ТЕСТ 2: Транзакции (findInList, позитивный сценарий) ---
     @Test
     public void testFindTransactionInList() {
         List<Transaction> txs = new ArrayList<>();
@@ -56,7 +50,6 @@ public class DataOperationsTest {
         assertEquals("0xhash2", found.get().getTxHash());
     }
 
-    // --- ТЕСТ 3: Адреса (convertListToMap, позитивный сценарий) ---
     @Test
     public void testConvertAddressesToMap() {
         List<Address> addresses = new ArrayList<>();
@@ -77,7 +70,6 @@ public class DataOperationsTest {
         assertTrue(contractMap.get("0xAddr2"));
     }
 
-    // --- ТЕСТ 4: Токены (findInList, позитивный сценарий) ---
     @Test
     public void testFindTokenInList() {
         List<Token> tokens = new ArrayList<>();
@@ -92,7 +84,6 @@ public class DataOperationsTest {
         assertEquals("0xcontract3", found.get().getContractAddress());
     }
 
-    // --- ТЕСТ 5: Аномалии (convertListToMap, позитивный сценарий) ---
     @Test
     public void testConvertAnomaliesToMap() {
         List<Anomaly> anomalies = new ArrayList<>();
@@ -114,7 +105,6 @@ public class DataOperationsTest {
         assertEquals(AnomalyType.MIXER_INTERACTION, anomalyMap.get("0xTx1"));
     }
 
-    // --- ТЕСТ 6: findInList, негативные и граничные сценарии ---
     @Test
     public void testFindInListNotFound() {
         List<Block> blocks = new ArrayList<>();
@@ -137,7 +127,6 @@ public class DataOperationsTest {
         DataOperations.findInList(new ArrayList<>(), null);
     }
 
-    // --- ТЕСТ 7: convertListToMap, негативные и граничные сценарии ---
     @Test
     public void testConvertListToMapNullOrEmpty() {
         assertTrue(DataOperations.convertListToMap(null, Object::toString, Object::toString).isEmpty());

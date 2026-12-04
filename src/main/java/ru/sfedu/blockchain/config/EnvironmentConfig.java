@@ -5,9 +5,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Переменные окружения приложения, прочитанные из конфигурационного файла.
- */
 public class EnvironmentConfig {
 
     private List<String> planets = new ArrayList<>();
@@ -29,12 +26,6 @@ public class EnvironmentConfig {
         this.settings = settings != null ? settings : new LinkedHashMap<>();
     }
 
-    /**
-     * Возвращает значение пользовательской настройки по ключу.
-     *
-     * @param key имя настройки
-     * @return значение или {@code null}, если настройка отсутствует
-     */
     public String getSetting(String key) {
         return settings.get(key);
     }

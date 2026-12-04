@@ -5,10 +5,6 @@ import ru.sfedu.blockchain.beans.enums.Status;
 import java.time.LocalDateTime;
 import java.util.Map;
 
-/**
- * Сущность запись истории изменений объекта.
- * Хранится в MongoDB (NoSQL) для ретроспективного анализа операций.
- */
 public class HistoryContent {
 
     private String id;

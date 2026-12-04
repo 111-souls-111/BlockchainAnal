@@ -3,10 +3,6 @@ package ru.sfedu.blockchain.beans;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-/**
- * Сущность Адрес.
- * Описывает адрес в блокчейне и агрегированную информацию о нём.
- */
 public class Address extends BaseEntity {
 
     private String address;

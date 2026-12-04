@@ -1,9 +1,5 @@
 package ru.sfedu.blockchain.beans;
 
-/**
- * Сущность Токен.
- * Описывает токен (смарт-контракт стандарта ERC-20 и подобных).
- */
 public class Token {
 
     private Long tokenId;

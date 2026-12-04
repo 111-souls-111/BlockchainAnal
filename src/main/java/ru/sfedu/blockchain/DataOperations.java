@@ -10,22 +10,10 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
-/**
- * Класс с общими (generic) методами для работы с коллекциями.
- */
 public class DataOperations {
 
     private static final Logger log = Logger.getLogger(DataOperations.class);
 
-    /**
-     * Поиск объекта в списке по условию (предикату).
-     *
-     * @param list      список объектов
-     * @param predicate условие поиска
-     * @param <T>       тип объектов в списке
-     * @return {@link Optional} с первым подходящим объектом либо пустой {@link Optional}
-     * @throws IllegalArgumentException если {@code predicate} равен {@code null}
-     */
     public static <T> Optional<T> findInList(List<T> list, Predicate<T> predicate) {
         log.debug("findInList[1]: started searching. List size = " + (list != null ? list.size() : "null"));
         if (predicate == null) {
@@ -49,18 +37,6 @@ public class DataOperations {
         return result;
     }
 
-    /**
-     * Преобразование списка в Map (ключ-значение).
-     *
-     * @param list        список объектов
-     * @param keyMapper   функция получения ключа
-     * @param valueMapper функция получения значения
-     * @param <T>         тип объектов в списке
-     * @param <K>         тип ключа
-     * @param <V>         тип значения
-     * @return Map, собранная из элементов списка
-     * @throws IllegalArgumentException если {@code keyMapper} или {@code valueMapper} равны {@code null}
-     */
     public static <T, K, V> Map<K, V> convertListToMap(List<T> list,
                                                       Function<T, K> keyMapper,
                                                       Function<T, V> valueMapper) {
