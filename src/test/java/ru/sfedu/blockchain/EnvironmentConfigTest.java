@@ -1,0 +1,150 @@
+package ru.sfedu.blockchain;
+
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import ru.sfedu.blockchain.config.ConfigException;
+import ru.sfedu.blockchain.config.ConfigReaderFactory;
+import ru.sfedu.blockchain.config.EnvironmentConfig;
+import ru.sfedu.blockchain.config.PropertiesConfigReader;
+import ru.sfedu.blockchain.config.XmlConfigReader;
+import ru.sfedu.blockchain.config.YamlConfigReader;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+/**
+ * Тесты загрузки переменных окружения из properties, YAML и XML.
+ * System.out.println разрешён только в тестах.
+ */
+public class EnvironmentConfigTest {
+
+    private static final List<String> EXPECTED_PLANETS =
+            Arrays.asList("Земля", "Сатурн", "Марс", "Венера");
+
+    private static final Map<Integer, String> EXPECTED_MONTHS = new LinkedHashMap<>();
+
+    static {
+        EXPECTED_MONTHS.put(1, "Январь");
+        EXPECTED_MONTHS.put(2, "Февраль");
+        EXPECTED_MONTHS.put(3, "Март");
+        EXPECTED_MONTHS.put(4, "Апрель");
+        EXPECTED_MONTHS.put(5, "Май");
+        EXPECTED_MONTHS.put(6, "Июнь");
+        EXPECTED_MONTHS.put(7, "Июль");
+        EXPECTED_MONTHS.put(8, "Август");
+        EXPECTED_MONTHS.put(9, "Сентябрь");
+        EXPECTED_MONTHS.put(10, "Октябрь");
+        EXPECTED_MONTHS.put(11, "Ноябрь");
+        EXPECTED_MONTHS.put(12, "Декабрь");
+    }
+
+    @Rule
+    public TemporaryFolder temporaryFolder = new TemporaryFolder();
+
+    // --- properties ---
+
+    @Test
+    public void testPropertiesConfig() {
+        EnvironmentConfig config = new PropertiesConfigReader().read(Constants.DEFAULT_PROPERTIES_CONFIG);
+        System.out.println("properties: planets=" + config.getPlanets()
+                + ", months=" + config.getMonths().size());
+
+        assertEquals(EXPECTED_PLANETS, config.getPlanets());
+        assertEquals(EXPECTED_MONTHS, config.getMonths());
+        assertEquals(Constants.DEFAULT_ACTOR, config.getSetting("actor"));
+        assertEquals("jdbc:hsqldb:mem:blockchain", config.getSetting("db.url"));
+    }
+
+    @Test(expected = ConfigException.class)
+    public void testPropertiesInvalidMonthKey() throws IOException {
+        File file = temporaryFolder.newFile("bad.properties");
+        Files.write(file.toPath(), Arrays.asList("months.abc=Ноябрь"), StandardCharsets.UTF_8);
+
+        new PropertiesConfigReader().read(file.getAbsolutePath());
+    }
+
+    // --- YAML ---
+
+    @Test
+    public void testYamlConfig() {
+        EnvironmentConfig config = new YamlConfigReader().read(Constants.DEFAULT_YAML_CONFIG);
+        System.out.println("yaml: planets=" + config.getPlanets()
+                + ", months=" + config.getMonths().size());
+
+        assertEquals(EXPECTED_PLANETS, config.getPlanets());
+        assertEquals(EXPECTED_MONTHS, config.getMonths());
+        assertEquals(Constants.DEFAULT_ACTOR, config.getSetting("actor"));
+        assertNotNull(config.getSetting("mongo.uri"));
+    }
+
+    // --- XML ---
+
+    @Test
+    public void testXmlConfig() {
+        EnvironmentConfig config = new XmlConfigReader().read(Constants.DEFAULT_XML_CONFIG);
+        System.out.println("xml: planets=" + config.getPlanets()
+                + ", months=" + config.getMonths().size());
+
+        assertEquals(EXPECTED_PLANETS, config.getPlanets());
+        assertEquals(EXPECTED_MONTHS, config.getMonths());
+        assertEquals(Constants.DEFAULT_ACTOR, config.getSetting("actor"));
+        assertEquals("jdbc:hsqldb:mem:blockchain", config.getSetting("db.url"));
+    }
+
+    // --- фабрика читателей ---
+
+    @Test
+    public void testFactorySelectsReaderByExtension() {
+        assertTrue(ConfigReaderFactory.create("environment.properties") instanceof PropertiesConfigReader);
+        assertTrue(ConfigReaderFactory.create("environment.yml") instanceof YamlConfigReader);
+        assertTrue(ConfigReaderFactory.create("environment.yaml") instanceof YamlConfigReader);
+        assertTrue(ConfigReaderFactory.create("environment.xml") instanceof XmlConfigReader);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testFactoryUnsupportedExtension() {
+        ConfigReaderFactory.create("environment.conf");
+    }
+
+    @Test
+    public void testCreateDefaultUsesSystemProperty() {
+        String propertyName = Constants.CONFIG_PATH_PROPERTY;
+        String previousValue = System.getProperty(propertyName);
+        try {
+            System.setProperty(propertyName, Constants.DEFAULT_YAML_CONFIG);
+            EnvironmentConfig config = ConfigReaderFactory.createDefault(Constants.DEFAULT_PROPERTIES_CONFIG)
+                    .read(System.getProperty(propertyName));
+
+            assertEquals(EXPECTED_PLANETS, config.getPlanets());
+        } finally {
+            if (previousValue == null) {
+                System.clearProperty(propertyName);
+            } else {
+                System.setProperty(propertyName, previousValue);
+            }
+        }
+    }
+
+    // --- негативные сценарии ---
+
+    @Test(expected = ConfigException.class)
+    public void testMissingFile() {
+        new PropertiesConfigReader().read("no-such-environment.properties");
+    }
+
+    @Test(expected = ConfigException.class)
+    public void testEmptyPath() {
+        new YamlConfigReader().read("   ");
+    }
+}
