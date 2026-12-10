@@ -2,10 +2,6 @@ package ru.sfedu.blockchain.beans;
 
 import java.time.LocalDateTime;
 
-/**
- * Сущность Блок.
- * Описывает блок блокчейна.
- */
 public class Block extends BaseEntity {
 
     private Long blockNumber;

@@ -2,10 +2,6 @@ package ru.sfedu.blockchain.beans;
 
 import java.math.BigDecimal;
 
-/**
- * Сущность Перевод токена.
- * Описывает событие перевода токена в рамках транзакции.
- */
 public class TokenTransfer extends BaseEntity {
 
     private String txHash;

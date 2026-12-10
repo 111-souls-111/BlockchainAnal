@@ -23,10 +23,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
-/**
- * Тесты загрузки переменных окружения из properties, YAML и XML.
- * System.out.println разрешён только в тестах.
- */
 public class EnvironmentConfigTest {
 
     private static final List<String> EXPECTED_PLANETS =
@@ -52,8 +48,6 @@ public class EnvironmentConfigTest {
     @Rule
     public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
-    // --- properties ---
-
     @Test
     public void testPropertiesConfig() {
         EnvironmentConfig config = new PropertiesConfigReader().read(Constants.DEFAULT_PROPERTIES_CONFIG);
@@ -74,8 +68,6 @@ public class EnvironmentConfigTest {
         new PropertiesConfigReader().read(file.getAbsolutePath());
     }
 
-    // --- YAML ---
-
     @Test
     public void testYamlConfig() {
         EnvironmentConfig config = new YamlConfigReader().read(Constants.DEFAULT_YAML_CONFIG);
@@ -88,8 +80,6 @@ public class EnvironmentConfigTest {
         assertNotNull(config.getSetting("mongo.uri"));
     }
 
-    // --- XML ---
-
     @Test
     public void testXmlConfig() {
         EnvironmentConfig config = new XmlConfigReader().read(Constants.DEFAULT_XML_CONFIG);
@@ -101,8 +91,6 @@ public class EnvironmentConfigTest {
         assertEquals(Constants.DEFAULT_ACTOR, config.getSetting("actor"));
         assertEquals("jdbc:hsqldb:mem:blockchain", config.getSetting("db.url"));
     }
-
-    // --- фабрика читателей ---
 
     @Test
     public void testFactorySelectsReaderByExtension() {
@@ -135,8 +123,6 @@ public class EnvironmentConfigTest {
             }
         }
     }
-
-    // --- негативные сценарии ---
 
     @Test(expected = ConfigException.class)
     public void testMissingFile() {

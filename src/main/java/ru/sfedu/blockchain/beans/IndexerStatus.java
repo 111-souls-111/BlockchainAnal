@@ -2,10 +2,6 @@ package ru.sfedu.blockchain.beans;
 
 import ru.sfedu.blockchain.beans.enums.IndexerState;
 
-/**
- * Сущность Состояние индексатора.
- * Хранит информацию о последнем обработанном блоке и текущем состоянии.
- */
 public class IndexerStatus {
 
     private Long lastProcessedBlock;

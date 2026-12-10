@@ -2,10 +2,6 @@ package ru.sfedu.blockchain.beans;
 
 import java.time.LocalDateTime;
 
-/**
- * Базовый класс для всех сущностей предметной области.
- * Содержит суррогатный ключ и дату создания записи.
- */
 public abstract class BaseEntity {
 
     private Long id;

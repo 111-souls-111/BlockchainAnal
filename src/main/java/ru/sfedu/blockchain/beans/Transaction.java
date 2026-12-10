@@ -3,10 +3,6 @@ package ru.sfedu.blockchain.beans;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-/**
- * Сущность Транзакция.
- * Описывает перевод средств между адресами внутри блока.
- */
 public class Transaction extends BaseEntity {
 
     private String txHash;
