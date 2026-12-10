@@ -1,24 +1,41 @@
 package ru.sfedu.blockchain.beans;
 
+import ru.sfedu.blockchain.beans.enums.AnomalyType;
+import ru.sfedu.blockchain.beans.enums.EntityType;
+
 /**
- * Сущность Аномалия (сигнал о подозрительной активности).
+ * Сущность Аномалия.
+ * Описывает сигнал о подозрительной активности, найденный при анализе.
  */
 public class Anomaly {
-    private String entityId;
-    private String anomalyType;
 
-    public Anomaly(String entityId, String anomalyType) {
-        this.entityId = entityId;
-        this.anomalyType = anomalyType;
+    private EntityType entityType;
+    private String entityId;
+    private AnomalyType anomalyType;
+    private String description;
+
+    public Anomaly() {
     }
 
+    public Anomaly(EntityType entityType, String entityId, AnomalyType anomalyType, String description) {
+        this.entityType = entityType;
+        this.entityId = entityId;
+        this.anomalyType = anomalyType;
+        this.description = description;
+    }
+
+    public EntityType getEntityType() { return entityType; }
+    public void setEntityType(EntityType entityType) { this.entityType = entityType; }
     public String getEntityId() { return entityId; }
     public void setEntityId(String entityId) { this.entityId = entityId; }
-    public String getAnomalyType() { return anomalyType; }
-    public void setAnomalyType(String anomalyType) { this.anomalyType = anomalyType; }
+    public AnomalyType getAnomalyType() { return anomalyType; }
+    public void setAnomalyType(AnomalyType anomalyType) { this.anomalyType = anomalyType; }
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
 
     @Override
     public String toString() {
-        return "Anomaly{id='" + entityId + "', type='" + anomalyType + "'}";
+        return "Anomaly{entityType=" + entityType + ", entityId='" + entityId
+                + "', anomalyType=" + anomalyType + ", description='" + description + "'}";
     }
 }

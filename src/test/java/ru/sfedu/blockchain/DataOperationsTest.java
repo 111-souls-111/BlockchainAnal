@@ -6,6 +6,8 @@ import ru.sfedu.blockchain.beans.Anomaly;
 import ru.sfedu.blockchain.beans.Block;
 import ru.sfedu.blockchain.beans.Token;
 import ru.sfedu.blockchain.beans.Transaction;
+import ru.sfedu.blockchain.beans.enums.AnomalyType;
+import ru.sfedu.blockchain.beans.enums.EntityType;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -28,11 +30,11 @@ public class DataOperationsTest {
     @Test
     public void testFindBlockInList() {
         List<Block> blocks = new ArrayList<>();
-        blocks.add(new Block(100, "0xhash100"));
-        blocks.add(new Block(200, "0xhash200"));
-        blocks.add(new Block(300, "0xhash300"));
+        blocks.add(new Block(100L, "0xhash100"));
+        blocks.add(new Block(200L, "0xhash200"));
+        blocks.add(new Block(300L, "0xhash300"));
 
-        Optional<Block> found = DataOperations.findInList(blocks, b -> b.getBlockNumber() == 200);
+        Optional<Block> found = DataOperations.findInList(blocks, b -> b.getBlockNumber() == 200L);
         System.out.println("Найден блок: " + found.orElse(null));
 
         assertTrue(found.isPresent());
@@ -64,7 +66,7 @@ public class DataOperationsTest {
 
         Map<String, Boolean> contractMap = DataOperations.convertListToMap(
                 addresses,
-                Address::getAddressId,
+                Address::getAddress,
                 Address::isContract
         );
         System.out.println("Карта адресов: " + contractMap);
@@ -79,9 +81,9 @@ public class DataOperationsTest {
     @Test
     public void testFindTokenInList() {
         List<Token> tokens = new ArrayList<>();
-        tokens.add(new Token("0xcontract1", "USDT"));
-        tokens.add(new Token("0xcontract2", "BTC"));
-        tokens.add(new Token("0xcontract3", "ETH"));
+        tokens.add(new Token(1L, "0xcontract1", "USDT", "Tether", 6));
+        tokens.add(new Token(2L, "0xcontract2", "BTC", "Bitcoin", 8));
+        tokens.add(new Token(3L, "0xcontract3", "ETH", "Ethereum", 18));
 
         Optional<Token> found = DataOperations.findInList(tokens, t -> "ETH".equals(t.getSymbol()));
         System.out.println("Найденный токен: " + found.orElse(null));
@@ -94,10 +96,12 @@ public class DataOperationsTest {
     @Test
     public void testConvertAnomaliesToMap() {
         List<Anomaly> anomalies = new ArrayList<>();
-        anomalies.add(new Anomaly("0xAddr1", "SUSPICIOUS_VOLUME"));
-        anomalies.add(new Anomaly("0xTx1", "MIXER_INTERACTION"));
+        anomalies.add(new Anomaly(EntityType.ADDRESS, "0xAddr1",
+                AnomalyType.SUSPICIOUS_VOLUME, "High volume transfer"));
+        anomalies.add(new Anomaly(EntityType.TRANSACTION, "0xTx1",
+                AnomalyType.MIXER_INTERACTION, "Interaction with mixer"));
 
-        Map<String, String> anomalyMap = DataOperations.convertListToMap(
+        Map<String, AnomalyType> anomalyMap = DataOperations.convertListToMap(
                 anomalies,
                 Anomaly::getEntityId,
                 Anomaly::getAnomalyType
@@ -106,17 +110,17 @@ public class DataOperationsTest {
 
         assertNotNull(anomalyMap);
         assertEquals(2, anomalyMap.size());
-        assertEquals("SUSPICIOUS_VOLUME", anomalyMap.get("0xAddr1"));
-        assertEquals("MIXER_INTERACTION", anomalyMap.get("0xTx1"));
+        assertEquals(AnomalyType.SUSPICIOUS_VOLUME, anomalyMap.get("0xAddr1"));
+        assertEquals(AnomalyType.MIXER_INTERACTION, anomalyMap.get("0xTx1"));
     }
 
     // --- ТЕСТ 6: findInList, негативные и граничные сценарии ---
     @Test
     public void testFindInListNotFound() {
         List<Block> blocks = new ArrayList<>();
-        blocks.add(new Block(1, "0xaaa"));
+        blocks.add(new Block(1L, "0xaaa"));
 
-        Optional<Block> found = DataOperations.findInList(blocks, b -> b.getBlockNumber() == 999);
+        Optional<Block> found = DataOperations.findInList(blocks, b -> b.getBlockNumber() == 999L);
         System.out.println("Результат поиска отсутствующего блока: " + found);
 
         assertFalse(found.isPresent());
@@ -143,14 +147,14 @@ public class DataOperationsTest {
     @Test(expected = IllegalArgumentException.class)
     public void testConvertListToMapNullKeyMapper() {
         List<Block> blocks = new ArrayList<>();
-        blocks.add(new Block(1, "0xaaa"));
+        blocks.add(new Block(1L, "0xaaa"));
         DataOperations.convertListToMap(blocks, null, Block::getBlockHash);
     }
 
     @Test(expected = IllegalArgumentException.class)
     public void testConvertListToMapNullValueMapper() {
         List<Block> blocks = new ArrayList<>();
-        blocks.add(new Block(1, "0xaaa"));
+        blocks.add(new Block(1L, "0xaaa"));
         DataOperations.convertListToMap(blocks, Block::getBlockNumber, null);
     }
 }
