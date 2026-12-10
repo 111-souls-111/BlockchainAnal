@@ -57,7 +57,8 @@ public class EnvironmentConfigTest {
         assertEquals(EXPECTED_PLANETS, config.getPlanets());
         assertEquals(EXPECTED_MONTHS, config.getMonths());
         assertEquals(Constants.DEFAULT_ACTOR, config.getSetting("actor"));
-        assertEquals("jdbc:hsqldb:mem:blockchain", config.getSetting("db.url"));
+        assertEquals("jdbc:postgresql://localhost:5432/blockchain", config.getSetting("db.url"));
+        assertEquals(Constants.DEFAULT_DB_PLATFORM, config.getSetting("db.platform"));
     }
 
     @Test(expected = ConfigException.class)
@@ -89,7 +90,8 @@ public class EnvironmentConfigTest {
         assertEquals(EXPECTED_PLANETS, config.getPlanets());
         assertEquals(EXPECTED_MONTHS, config.getMonths());
         assertEquals(Constants.DEFAULT_ACTOR, config.getSetting("actor"));
-        assertEquals("jdbc:hsqldb:mem:blockchain", config.getSetting("db.url"));
+        assertEquals("jdbc:postgresql://localhost:5432/blockchain", config.getSetting("db.url"));
+        assertEquals(Constants.DEFAULT_DB_PLATFORM, config.getSetting("db.platform"));
     }
 
     @Test

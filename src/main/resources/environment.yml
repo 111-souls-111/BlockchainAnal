@@ -20,5 +20,8 @@ months:
 
 settings:
   actor: system
-  db.url: jdbc:hsqldb:mem:blockchain
+  db.platform: postgres
+  db.url: jdbc:postgresql://localhost:5432/blockchain
+  db.user: blockchain
+  db.password: blockchain
   mongo.uri: mongodb://localhost:27017/blockchain

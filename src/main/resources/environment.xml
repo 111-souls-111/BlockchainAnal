@@ -24,7 +24,10 @@
 
     <settings>
         <setting name="actor">system</setting>
-        <setting name="db.url">jdbc:hsqldb:mem:blockchain</setting>
+        <setting name="db.platform">postgres</setting>
+        <setting name="db.url">jdbc:postgresql://localhost:5432/blockchain</setting>
+        <setting name="db.user">blockchain</setting>
+        <setting name="db.password">blockchain</setting>
         <setting name="mongo.uri">mongodb://localhost:27017/blockchain</setting>
     </settings>
 </environment>
