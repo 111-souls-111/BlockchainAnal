@@ -23,6 +23,9 @@ public final class Constants {
     public static final String DEFAULT_MONGO_DATABASE = "blockchain";
     public static final String HISTORY_COLLECTION = "history";
 
+    public static final String DATA_DIR_PROPERTY = "blockchain.data.dir";
+    public static final String DEFAULT_DATA_DIR = "data";
+
     private Constants() {
     }
 }
