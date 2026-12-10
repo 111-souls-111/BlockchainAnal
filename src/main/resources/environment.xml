@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<environment>
+    <planets>
+        <planet>Земля</planet>
+        <planet>Сатурн</planet>
+        <planet>Марс</planet>
+        <planet>Венера</planet>
+    </planets>
+
+    <months>
+        <month number="1">Январь</month>
+        <month number="2">Февраль</month>
+        <month number="3">Март</month>
+        <month number="4">Апрель</month>
+        <month number="5">Май</month>
+        <month number="6">Июнь</month>
+        <month number="7">Июль</month>
+        <month number="8">Август</month>
+        <month number="9">Сентябрь</month>
+        <month number="10">Октябрь</month>
+        <month number="11">Ноябрь</month>
+        <month number="12">Декабрь</month>
+    </months>
+
+    <settings>
+        <setting name="actor">system</setting>
+        <setting name="db.url">jdbc:hsqldb:mem:blockchain</setting>
+        <setting name="mongo.uri">mongodb://localhost:27017/blockchain</setting>
+    </settings>
+</environment>

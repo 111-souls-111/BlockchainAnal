@@ -24,3 +24,6 @@ nbdist/
 # IntelliJ / GigaIDE
 .idea/
 *.iml
+
+# Data sources
+data/

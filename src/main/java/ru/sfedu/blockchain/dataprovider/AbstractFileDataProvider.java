@@ -1,0 +1,138 @@
+package ru.sfedu.blockchain.dataprovider;
+
+import org.apache.log4j.Logger;
+import ru.sfedu.blockchain.beans.BaseEntity;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+public abstract class AbstractFileDataProvider<T extends BaseEntity> implements IDataProvider<T> {
+
+    private static final Logger log = Logger.getLogger(AbstractFileDataProvider.class);
+
+    protected final Class<T> entityClass;
+    protected final Path file;
+
+    protected AbstractFileDataProvider(Class<T> entityClass, Path file) {
+        if (entityClass == null) {
+            log.error("AbstractFileDataProvider[1]: error - entity class cannot be null.");
+            throw new IllegalArgumentException("Entity class cannot be null");
+        }
+        if (file == null) {
+            log.error("AbstractFileDataProvider[2]: error - file path cannot be null.");
+            throw new IllegalArgumentException("File path cannot be null");
+        }
+        this.entityClass = entityClass;
+        this.file = file;
+    }
+
+    protected abstract List<T> readAll();
+
+    protected abstract void writeAll(List<T> records);
+
+    @Override
+    public void initDataSource() {
+        log.debug("initDataSource[1]: initializing " + file);
+        try {
+            Path parent = file.toAbsolutePath().getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            if (!Files.exists(file)) {
+                writeAll(new ArrayList<>());
+                log.debug("initDataSource[2]: created empty data source " + file);
+            }
+        } catch (IOException ex) {
+            log.error("initDataSource[3]: error - " + ex.getMessage());
+            throw new DataProviderException("Cannot initialize data source: " + file, ex);
+        }
+    }
+
+    @Override
+    public synchronized T saveRecord(T record) {
+        log.debug("saveRecord[1]: saving record: " + record);
+        if (record == null) {
+            log.error("saveRecord[2]: error - record cannot be null.");
+            throw new IllegalArgumentException("Record cannot be null");
+        }
+
+        List<T> records = readAll();
+        if (record.getId() == null) {
+            record.setId(nextId(records));
+            log.debug("saveRecord[3]: generated id=" + record.getId());
+        }
+
+        boolean updated = false;
+        for (int i = 0; i < records.size(); i++) {
+            if (Objects.equals(records.get(i).getId(), record.getId())) {
+                records.set(i, record);
+                updated = true;
+                break;
+            }
+        }
+        if (!updated) {
+            records.add(record);
+        }
+
+        writeAll(records);
+        log.debug("saveRecord[4]: saved. Total records = " + records.size() + ", updated=" + updated);
+        return record;
+    }
+
+    @Override
+    public synchronized boolean deleteRecord(T record) {
+        log.debug("deleteRecord[1]: deleting record: " + record);
+        if (record == null) {
+            log.error("deleteRecord[2]: error - record cannot be null.");
+            throw new IllegalArgumentException("Record cannot be null");
+        }
+        if (record.getId() == null) {
+            log.debug("deleteRecord[3]: record has no id, nothing to delete.");
+            return false;
+        }
+
+        List<T> records = readAll();
+        boolean removed = records.removeIf(item -> Objects.equals(item.getId(), record.getId()));
+        if (removed) {
+            writeAll(records);
+        }
+        log.debug("deleteRecord[4]: removed=" + removed + ", total records = " + records.size());
+        return removed;
+    }
+
+    @Override
+    public Optional<T> getRecordById(long id) {
+        log.debug("getRecordById[1]: searching id=" + id);
+        Optional<T> result = readAll().stream()
+                .filter(item -> item.getId() != null && item.getId() == id)
+                .findFirst();
+        log.debug("getRecordById[2]: found=" + result.isPresent());
+        return result;
+    }
+
+    @Override
+    public List<T> findAll() {
+        List<T> records = readAll();
+        log.debug("findAll[1]: records = " + records.size() + ", source = " + file);
+        return records;
+    }
+
+    @Override
+    public void close() {
+        log.debug("close[1]: data source " + file + " is closed.");
+    }
+
+    protected long nextId(List<T> records) {
+        return records.stream()
+                .map(BaseEntity::getId)
+                .filter(Objects::nonNull)
+                .mapToLong(Long::longValue)
+                .max()
+                .orElse(0L) + 1;
+    }
+}
