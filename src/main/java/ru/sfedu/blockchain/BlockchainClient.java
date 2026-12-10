@@ -1,13 +1,28 @@
 package ru.sfedu.blockchain;
 
 import org.apache.log4j.Logger;
+import ru.sfedu.blockchain.exception.MyException;
+import ru.sfedu.blockchain.service.FileService;
+
+import java.util.List;
 
 public class BlockchainClient {
 
     private static final Logger log = Logger.getLogger(BlockchainClient.class);
 
+    private final FileService fileService;
+
     public BlockchainClient() {
+        this(new FileService());
+    }
+
+    public BlockchainClient(FileService fileService) {
         log.debug("BlockchainClient[0]: starting application......");
+        if (fileService == null) {
+            log.error("BlockchainClient[1]: error - file service cannot be null.");
+            throw new IllegalArgumentException("File service cannot be null");
+        }
+        this.fileService = fileService;
         logBasicSystemInfo();
     }
 
@@ -31,5 +46,19 @@ public class BlockchainClient {
         }
         log.info("Block with hash " + hash + " successfully found.");
         return "Block data for: " + hash;
+    }
+
+    public List<String> uploadFile(String fileName) throws MyException {
+        log.info("uploadFile[1]: uploading file " + fileName);
+        List<String> content = fileService.uploadFile(fileName);
+        log.info("uploadFile[2]: file uploaded. lines=" + content.size());
+        return content;
+    }
+
+    public int countRecords(String fileName) throws MyException {
+        log.info("countRecords[1]: counting records in " + fileName);
+        int records = fileService.countRecords(fileName);
+        log.info("countRecords[2]: records=" + records + ", file=" + fileName);
+        return records;
     }
 }
