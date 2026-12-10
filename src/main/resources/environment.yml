@@ -25,3 +25,8 @@ settings:
   db.user: blockchain
   db.password: blockchain
   mongo.uri: mongodb://localhost:27017/blockchain
+  eth.rpc.url: https://ethereum-rpc.publicnode.com
+  eth.chain.id: 1
+  eth.start.block: 19000000
+  eth.batch.size: 10
+  eth.timeout.seconds: 20

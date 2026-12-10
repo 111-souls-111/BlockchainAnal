@@ -22,8 +22,12 @@
   платформа выбирается в конфигурационном файле.
 - **Обработка ошибок** — собственное проверяемое исключение `MyException`,
   валидация пути и содержимого файла.
-- **Тесты** — 156 модульных тестов JUnit 4, включая работу с реальными
-  PostgreSQL и MongoDB (встроенные серверы, Docker не требуется).
+- **Интеграция с Ethereum** — JSON-RPC клиент к ноде (по умолчанию публичный
+  `publicnode`), чтение блоков, транзакций, чеков и логов, маппинг в сущности
+  и разбор ERC-20 `Transfer`-событий.
+- **Тесты** — 214 модульных тестов JUnit 4, включая работу с реальными
+  PostgreSQL и MongoDB (встроенные серверы, Docker не требуется);
+  интеграционный тест Ethereum включается флагом `-Dblockchain.eth.it=true`.
 
 ## Технологии
 
@@ -52,6 +56,7 @@
     ├── config/                      чтение properties/yml/xml
     ├── dataprovider/                CRUD для CSV и XML
     ├── db/                          JDBC-провайдер, конфигурация БД, подключения
+    ├── eth/                         JSON-RPC клиент, конфигурация и маппинг Ethereum
     ├── exception/                   MyException
     ├── history/                     репозиторий истории и HistoryRecorder
     ├── service/                     FileService
@@ -84,6 +89,11 @@
 | `blockchain.db.url` | `db.url` | `jdbc:postgresql://localhost:5432/blockchain` |
 | `blockchain.db.user` | `db.user` | `blockchain` |
 | `blockchain.db.password` | `db.password` | `blockchain` |
+| `blockchain.eth.rpc.url` | `eth.rpc.url` | `https://ethereum-rpc.publicnode.com` |
+| `blockchain.eth.chain.id` | `eth.chain.id` | `1` |
+| `blockchain.eth.start.block` | `eth.start.block` | `19000000` |
+| `blockchain.eth.batch.size` | `eth.batch.size` | `10` |
+| `blockchain.eth.timeout.seconds` | `eth.timeout.seconds` | `20` |
 
 Платформа БД переключается в конфиге:
 
@@ -135,3 +145,11 @@ MongoDB — на `localhost:27017`.
     new HistoryRecorder(repository, "system")
             .record("saveBlock", Status.SUCCESS, new Block(1L, "0xhash"));
     repository.close();
+
+Чтение блока из Ethereum:
+
+    EthereumConfig eth = EthereumConfig.load();
+    IEthereumRpcClient rpc = new EthereumRpcClient(eth);
+    long latest = rpc.getBlockNumber();
+    Block block = new EthereumMapper()
+            .mapBlock(rpc.getBlockByNumber(latest, true).orElseThrow());

@@ -29,5 +29,10 @@
         <setting name="db.user">blockchain</setting>
         <setting name="db.password">blockchain</setting>
         <setting name="mongo.uri">mongodb://localhost:27017/blockchain</setting>
+        <setting name="eth.rpc.url">https://ethereum-rpc.publicnode.com</setting>
+        <setting name="eth.chain.id">1</setting>
+        <setting name="eth.start.block">19000000</setting>
+        <setting name="eth.batch.size">10</setting>
+        <setting name="eth.timeout.seconds">20</setting>
     </settings>
 </environment>
