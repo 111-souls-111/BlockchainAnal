@@ -26,6 +26,20 @@ public final class Constants {
     public static final String DATA_DIR_PROPERTY = "blockchain.data.dir";
     public static final String DEFAULT_DATA_DIR = "data";
 
+    public static final String DB_PLATFORM = "db.platform";
+    public static final String DB_URL = "db.url";
+    public static final String DB_USER = "db.user";
+    public static final String DB_PASSWORD = "db.password";
+
+    public static final String DB_PLATFORM_PROPERTY = "blockchain.db.platform";
+    public static final String DB_URL_PROPERTY = "blockchain.db.url";
+    public static final String DB_USER_PROPERTY = "blockchain.db.user";
+    public static final String DB_PASSWORD_PROPERTY = "blockchain.db.password";
+
+    public static final String DEFAULT_DB_PLATFORM = "postgres";
+    public static final String DEFAULT_DB_USER = "blockchain";
+    public static final String DEFAULT_DB_PASSWORD = "blockchain";
+
     private Constants() {
     }
 }
