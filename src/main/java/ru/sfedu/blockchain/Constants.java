@@ -40,6 +40,24 @@ public final class Constants {
     public static final String DEFAULT_DB_USER = "blockchain";
     public static final String DEFAULT_DB_PASSWORD = "blockchain";
 
+    public static final String ETH_RPC_URL = "eth.rpc.url";
+    public static final String ETH_CHAIN_ID = "eth.chain.id";
+    public static final String ETH_START_BLOCK = "eth.start.block";
+    public static final String ETH_BATCH_SIZE = "eth.batch.size";
+    public static final String ETH_TIMEOUT_SECONDS = "eth.timeout.seconds";
+
+    public static final String ETH_RPC_URL_PROPERTY = "blockchain.eth.rpc.url";
+    public static final String ETH_CHAIN_ID_PROPERTY = "blockchain.eth.chain.id";
+    public static final String ETH_START_BLOCK_PROPERTY = "blockchain.eth.start.block";
+    public static final String ETH_BATCH_SIZE_PROPERTY = "blockchain.eth.batch.size";
+    public static final String ETH_TIMEOUT_SECONDS_PROPERTY = "blockchain.eth.timeout.seconds";
+
+    public static final String DEFAULT_ETH_RPC_URL = "https://ethereum-rpc.publicnode.com";
+    public static final long DEFAULT_ETH_CHAIN_ID = 1L;
+    public static final long DEFAULT_ETH_START_BLOCK = 19_000_000L;
+    public static final int DEFAULT_ETH_BATCH_SIZE = 10;
+    public static final int DEFAULT_ETH_TIMEOUT_SECONDS = 20;
+
     private Constants() {
     }
 }
