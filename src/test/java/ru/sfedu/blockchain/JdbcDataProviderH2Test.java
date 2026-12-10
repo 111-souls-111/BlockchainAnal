@@ -1,0 +1,187 @@
+package ru.sfedu.blockchain;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import ru.sfedu.blockchain.beans.BaseEntity;
+import ru.sfedu.blockchain.beans.Block;
+import ru.sfedu.blockchain.beans.Transaction;
+import ru.sfedu.blockchain.dataprovider.DataProviderException;
+import ru.sfedu.blockchain.db.DatabaseConfig;
+import ru.sfedu.blockchain.db.DbConnectionFactory;
+import ru.sfedu.blockchain.db.DbPlatform;
+import ru.sfedu.blockchain.db.JdbcDataProvider;
+
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+public class JdbcDataProviderH2Test extends TestBase {
+
+    private Connection connection;
+    private JdbcDataProvider<Block> provider;
+
+    @Before
+    public void setUp() throws SQLException {
+        String url = "jdbc:h2:mem:block_" + UUID.randomUUID()
+                + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+        DatabaseConfig config = new DatabaseConfig(DbPlatform.H2, url, "blockchain", "blockchain");
+        connection = DbConnectionFactory.open(config);
+        provider = new JdbcDataProvider<>(Block.class, connection);
+        provider.initDataSource();
+    }
+
+    @After
+    public void tearDown() {
+        provider.close();
+    }
+
+    @Test
+    public void testSaveAssignsId() {
+        Block block = createBlock();
+        block.setId(null);
+
+        provider.saveRecord(block);
+
+        assertNotNull(block.getId());
+        assertEquals(Long.valueOf(1L), block.getId());
+    }
+
+    @Test
+    public void testSaveAssignsSequentialIds() {
+        Block first = createBlock();
+        first.setId(null);
+        Block second = createSecondBlock();
+        second.setId(null);
+
+        provider.saveRecord(first);
+        provider.saveRecord(second);
+
+        assertEquals(Long.valueOf(1L), first.getId());
+        assertEquals(Long.valueOf(2L), second.getId());
+    }
+
+    @Test
+    public void testSaveAndFindById() {
+        Block saved = provider.saveRecord(createBlock());
+
+        Optional<Block> found = provider.getRecordById(saved.getId());
+
+        assertTrue(found.isPresent());
+        assertEquals("0xhash1", found.get().getBlockHash());
+        assertEquals("0xparent1", found.get().getParentHash());
+        assertEquals(Integer.valueOf(2), found.get().getTxCount());
+        assertEquals(saved.getTimestamp(), found.get().getTimestamp());
+        System.out.println("Найден из H2: " + found.get());
+    }
+
+    @Test
+    public void testSaveExistingRecordUpdates() {
+        Block block = provider.saveRecord(createBlock());
+        block.setBlockHash("0xupdated");
+
+        provider.saveRecord(block);
+
+        assertEquals(1, provider.findAll().size());
+        assertEquals("0xupdated", provider.getRecordById(block.getId()).get().getBlockHash());
+    }
+
+    @Test
+    public void testFindAll() {
+        provider.saveRecord(createBlock());
+        provider.saveRecord(createSecondBlock());
+
+        List<Block> blocks = provider.findAll();
+
+        assertEquals(2, blocks.size());
+        assertEquals(Long.valueOf(1L), blocks.get(0).getId());
+    }
+
+    @Test
+    public void testFindByIdMissing() {
+        assertFalse(provider.getRecordById(99L).isPresent());
+    }
+
+    @Test
+    public void testDeleteRecord() {
+        Block saved = provider.saveRecord(createBlock());
+
+        assertTrue(provider.deleteRecord(saved));
+        assertFalse(provider.deleteRecord(saved));
+        assertFalse(provider.getRecordById(saved.getId()).isPresent());
+        assertEquals(0, provider.findAll().size());
+    }
+
+    @Test
+    public void testDeleteRecordWithoutId() {
+        assertFalse(provider.deleteRecord(new Block()));
+    }
+
+    @Test
+    public void testTransactionRoundtrip() {
+        JdbcDataProvider<Transaction> transactionProvider =
+                new JdbcDataProvider<>(Transaction.class, connection, false);
+        transactionProvider.initDataSource();
+        try {
+            Transaction saved = transactionProvider.saveRecord(createTransaction());
+
+            Transaction found = transactionProvider.getRecordById(saved.getId()).get();
+
+            assertEquals("0xtx1", found.getTxHash());
+            assertEquals(0, new BigDecimal("10.50").compareTo(found.getValue()));
+            assertEquals(Boolean.TRUE, found.getStatus());
+            assertEquals("0xfrom", found.getFromAddress());
+            assertEquals("0xto", found.getToAddress());
+            assertEquals(saved.getTimestamp(), found.getTimestamp());
+        } finally {
+            transactionProvider.close();
+        }
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testSaveNull() {
+        provider.saveRecord(null);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testDeleteNull() {
+        provider.deleteRecord(null);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testNullEntityClass() {
+        new JdbcDataProvider<>(null, connection);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testNullConnection() {
+        new JdbcDataProvider<>(Block.class, null);
+    }
+
+    @Test(expected = DataProviderException.class)
+    public void testUnsupportedColumnType() {
+        new JdbcDataProvider<>(UnsupportedEntity.class, connection, false);
+    }
+
+    public static class UnsupportedEntity extends BaseEntity {
+
+        private Map<String, Object> payload;
+
+        public Map<String, Object> getPayload() {
+            return payload;
+        }
+
+        public void setPayload(Map<String, Object> payload) {
+            this.payload = payload;
+        }
+    }
+}
