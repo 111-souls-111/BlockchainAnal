@@ -1,0 +1,71 @@
+package ru.sfedu.blockchain.dataprovider;
+
+import com.fasterxml.jackson.databind.JavaType;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.dataformat.xml.XmlMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import org.apache.log4j.Logger;
+import ru.sfedu.blockchain.beans.BaseEntity;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+public class XmlDataProvider<T extends BaseEntity> extends AbstractFileDataProvider<T> {
+
+    private static final Logger log = Logger.getLogger(XmlDataProvider.class);
+
+    private final XmlMapper mapper;
+    private final JavaType listType;
+
+    public XmlDataProvider(Class<T> entityClass, Path file) {
+        super(entityClass, file);
+        this.mapper = XmlMapper.builder()
+                .addModule(new JavaTimeModule())
+                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+                .build();
+        this.listType = mapper.getTypeFactory().constructCollectionType(ArrayList.class, entityClass);
+        log.debug("XmlDataProvider[1]: created for " + entityClass.getSimpleName());
+    }
+
+    @Override
+    public synchronized void initDataSource() {
+        super.initDataSource();
+        log.debug("XmlDataProvider[2]: data source ready: " + file);
+    }
+
+    @Override
+    protected List<T> readAll() {
+        if (!Files.exists(file)) {
+            log.debug("XmlDataProvider[3]: file does not exist, returning empty list.");
+            return new ArrayList<>();
+        }
+        try {
+            if (Files.size(file) == 0) {
+                log.debug("XmlDataProvider[4]: file is empty, returning empty list.");
+                return new ArrayList<>();
+            }
+            List<T> records = mapper.readValue(file.toFile(), listType);
+            log.debug("XmlDataProvider[5]: read records = " + (records != null ? records.size() : 0));
+            return records != null ? records : new ArrayList<>();
+        } catch (IOException ex) {
+            log.error("XmlDataProvider[6]: error reading " + file + ": " + ex.getMessage());
+            throw new DataProviderException("Cannot read XML data source: " + file, ex);
+        }
+    }
+
+    @Override
+    protected void writeAll(List<T> records) {
+        try {
+            mapper.writerFor(listType)
+                    .with(SerializationFeature.INDENT_OUTPUT)
+                    .writeValue(file.toFile(), records);
+            log.debug("XmlDataProvider[7]: wrote records = " + records.size());
+        } catch (IOException ex) {
+            log.error("XmlDataProvider[8]: error writing " + file + ": " + ex.getMessage());
+            throw new DataProviderException("Cannot write XML data source: " + file, ex);
+        }
+    }
+}
