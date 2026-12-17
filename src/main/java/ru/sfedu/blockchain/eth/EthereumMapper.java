@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 public class EthereumMapper {
 
@@ -56,12 +57,15 @@ public class EthereumMapper {
         requireObject(node, "transaction");
         Transaction transaction = new Transaction();
         transaction.setTxHash(text(node, "hash"));
-        transaction.setBlockNumber(optionalLong(node, "blockNumber"));
-        transaction.setFromAddress(optionalText(node, "from"));
-        transaction.setToAddress(optionalText(node, "to"));
-        transaction.setValue(optionalDecimal(node, "value"));
-        transaction.setTimestamp(blockTimestamp != null
-                ? blockTimestamp : optionalDateTime(node, "blockTimestamp"));
+        optionalLong(node, "blockNumber").ifPresent(transaction::setBlockNumber);
+        optionalText(node, "from").ifPresent(transaction::setFromAddress);
+        optionalText(node, "to").ifPresent(transaction::setToAddress);
+        optionalDecimal(node, "value").ifPresent(transaction::setValue);
+        if (blockTimestamp != null) {
+            transaction.setTimestamp(blockTimestamp);
+        } else {
+            optionalDateTime(node, "blockTimestamp").ifPresent(transaction::setTimestamp);
+        }
         log.debug("mapTransaction[1]: mapped transaction " + transaction.getTxHash());
         return transaction;
     }
@@ -75,13 +79,13 @@ public class EthereumMapper {
         for (JsonNode item : logs) {
             requireObject(item, "log");
             LogEvent event = new LogEvent();
-            event.setTxHash(optionalText(item, "transactionHash"));
-            event.setContractAddress(optionalText(item, "address"));
+            optionalText(item, "transactionHash").ifPresent(event::setTxHash);
+            optionalText(item, "address").ifPresent(event::setContractAddress);
             JsonNode topics = item.get("topics");
             if (topics != null && topics.isArray() && topics.size() > 0) {
                 event.setEventSignature(topics.get(0).asText());
             }
-            event.setData(optionalText(item, "data"));
+            optionalText(item, "data").ifPresent(event::setData);
             events.add(event);
         }
         log.debug("mapLogs[2]: mapped logs = " + events.size());
@@ -100,8 +104,8 @@ public class EthereumMapper {
             }
             JsonNode topics = item.get("topics");
             TokenTransfer transfer = new TokenTransfer();
-            transfer.setTxHash(optionalText(item, "transactionHash"));
-            transfer.setContractAddress(optionalText(item, "address"));
+            optionalText(item, "transactionHash").ifPresent(transfer::setTxHash);
+            optionalText(item, "address").ifPresent(transfer::setContractAddress);
             transfer.setFromAddress(EthereumHex.toAddress(topics.get(1).asText()));
             transfer.setToAddress(EthereumHex.toAddress(topics.get(2).asText()));
             transfer.setAmount(EthereumHex.toBigDecimal(text(item, "data")));
@@ -153,23 +157,23 @@ public class EthereumMapper {
         return value.asText();
     }
 
-    private String optionalText(JsonNode node, String field) {
+    private Optional<String> optionalText(JsonNode node, String field) {
         JsonNode value = node.get(field);
-        return value == null || value.isNull() ? null : value.asText();
+        if (value == null || value.isNull() || value.asText().isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.of(value.asText());
     }
 
-    private Long optionalLong(JsonNode node, String field) {
-        String value = optionalText(node, field);
-        return value == null || value.isBlank() ? null : EthereumHex.toLong(value);
+    private Optional<Long> optionalLong(JsonNode node, String field) {
+        return optionalText(node, field).map(EthereumHex::toLong);
     }
 
-    private BigDecimal optionalDecimal(JsonNode node, String field) {
-        String value = optionalText(node, field);
-        return value == null || value.isBlank() ? null : EthereumHex.toBigDecimal(value);
+    private Optional<BigDecimal> optionalDecimal(JsonNode node, String field) {
+        return optionalText(node, field).map(EthereumHex::toBigDecimal);
     }
 
-    private LocalDateTime optionalDateTime(JsonNode node, String field) {
-        String value = optionalText(node, field);
-        return value == null || value.isBlank() ? null : EthereumHex.toDateTime(value);
+    private Optional<LocalDateTime> optionalDateTime(JsonNode node, String field) {
+        return optionalText(node, field).map(EthereumHex::toDateTime);
     }
 }

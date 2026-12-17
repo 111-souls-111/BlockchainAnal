@@ -20,6 +20,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 
 public class CsvDataProvider<T extends BaseEntity> extends AbstractFileDataProvider<T> {
@@ -114,9 +115,9 @@ public class CsvDataProvider<T extends BaseEntity> extends AbstractFileDataProvi
         T record = entityClass.getDeclaredConstructor().newInstance();
         for (String column : columns) {
             PropertyDescriptor descriptor = properties.get(column);
-            Object value = convertValue(row.get(column), descriptor.getPropertyType());
-            if (value != null || !descriptor.getPropertyType().isPrimitive()) {
-                descriptor.getWriteMethod().invoke(record, value);
+            Optional<Object> value = convertValue(row.get(column), descriptor.getPropertyType());
+            if (value.isPresent()) {
+                descriptor.getWriteMethod().invoke(record, value.get());
             }
         }
         return record;
@@ -135,27 +136,27 @@ public class CsvDataProvider<T extends BaseEntity> extends AbstractFileDataProvi
         return String.valueOf(value);
     }
 
-    private Object convertValue(String value, Class<?> type) {
+    private Optional<Object> convertValue(String value, Class<?> type) {
         if (value == null || value.isEmpty()) {
-            return null;
+            return Optional.empty();
         }
         if (type == String.class) {
-            return value;
+            return Optional.of(value);
         }
         if (type == Long.class || type == long.class) {
-            return Long.valueOf(value);
+            return Optional.of(Long.valueOf(value));
         }
         if (type == Integer.class || type == int.class) {
-            return Integer.valueOf(value);
+            return Optional.of(Integer.valueOf(value));
         }
         if (type == Boolean.class || type == boolean.class) {
-            return Boolean.valueOf(value);
+            return Optional.of(Boolean.valueOf(value));
         }
         if (type == BigDecimal.class) {
-            return new BigDecimal(value);
+            return Optional.of(new BigDecimal(value));
         }
         if (type == LocalDateTime.class) {
-            return LocalDateTime.parse(value, DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+            return Optional.of(LocalDateTime.parse(value, DateTimeFormatter.ISO_LOCAL_DATE_TIME));
         }
         throw new DataProviderException("Unsupported CSV field type: " + type.getName());
     }
