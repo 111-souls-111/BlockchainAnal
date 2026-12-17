@@ -14,7 +14,7 @@ public final class CliArguments {
     private static final Set<String> KNOWN_OPTIONS = Set.of(
             "provider", "command", "entity", "id", "args", "arg", "field",
             "from", "to", "follow", "iterations", "address", "top", "limit",
-            "number", "hash", "contract", "help", "version", "verbose");
+            "number", "hash", "contract", "help", "version", "verbose", "format");
 
     private final Map<String, List<String>> options;
     private final List<String> positionals;
@@ -86,6 +86,9 @@ public final class CliArguments {
         }
         if ("v".equals(name)) {
             return "verbose";
+        }
+        if ("f".equals(name)) {
+            return "format";
         }
         return name;
     }

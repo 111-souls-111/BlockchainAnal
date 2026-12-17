@@ -28,12 +28,14 @@ public class CliArgumentsTest {
     @Test
     public void testParseFlagsAndAliases() {
         CliArguments arguments = CliArguments.parse(new String[]{
-                "--help", "-v", "--verbose", "-p=csv", "--follow=false"});
+                "--help", "-v", "--verbose", "-p=csv", "--follow=false",
+                "-f", "json"});
 
         assertTrue(arguments.flag("help"));
         assertTrue(arguments.flag("verbose"));
         assertFalse(arguments.flag("follow"));
         assertEquals("csv", arguments.optional("provider").get());
+        assertEquals("json", arguments.optional("format").get());
     }
 
     @Test(expected = CliUsageException.class)
