@@ -81,6 +81,26 @@ public class EthereumRpcClient implements IEthereumRpcClient {
     }
 
     @Override
+    public Optional<JsonNode> getBlockByHash(String blockHash, boolean fullTransactions) {
+        log.debug("getBlockByHash[1]: hash=" + blockHash + ", fullTransactions=" + fullTransactions);
+        if (blockHash == null || blockHash.isBlank()) {
+            log.error("getBlockByHash[2]: error - block hash cannot be null or empty.");
+            throw new IllegalArgumentException("Block hash cannot be null or empty");
+        }
+        List<Object> params = new ArrayList<>();
+        params.add(blockHash.trim());
+        params.add(fullTransactions);
+
+        JsonNode result = request("eth_getBlockByHash", params);
+        if (result.isNull()) {
+            log.debug("getBlockByHash[3]: block not found.");
+            return Optional.empty();
+        }
+        log.debug("getBlockByHash[4]: block found.");
+        return Optional.of(result);
+    }
+
+    @Override
     public Optional<JsonNode> getTransactionReceipt(String transactionHash) {
         log.debug("getTransactionReceipt[1]: transaction=" + transactionHash);
         if (transactionHash == null || transactionHash.isBlank()) {

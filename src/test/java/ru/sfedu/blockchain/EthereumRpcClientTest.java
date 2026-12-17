@@ -109,6 +109,32 @@ public class EthereumRpcClientTest {
     }
 
     @Test
+    public void testGetBlockByHash() {
+        respond("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"hash\":\"0xabc\",\"number\":\"0x10\"}}");
+
+        Optional<JsonNode> block = client.getBlockByHash("0xabc", true);
+
+        assertTrue(block.isPresent());
+        assertEquals("0x10", block.get().get("number").asText());
+        String request = requests.get(0);
+        assertTrue(request.contains("eth_getBlockByHash"));
+        assertTrue(request.contains("0xabc"));
+        assertTrue(request.contains("true"));
+    }
+
+    @Test
+    public void testGetBlockByHashNotFound() {
+        respond("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":null}");
+
+        assertFalse(client.getBlockByHash("0xmissing", false).isPresent());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testBlankBlockHash() {
+        client.getBlockByHash(" ", false);
+    }
+
+    @Test
     public void testGetTransactionReceipt() {
         respond("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"status\":\"0x1\"}}");
 

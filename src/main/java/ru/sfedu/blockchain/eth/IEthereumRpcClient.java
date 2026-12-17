@@ -13,6 +13,8 @@ public interface IEthereumRpcClient {
 
     Optional<JsonNode> getBlockByNumber(long blockNumber, boolean fullTransactions);
 
+    Optional<JsonNode> getBlockByHash(String blockHash, boolean fullTransactions);
+
     Optional<JsonNode> getTransactionReceipt(String transactionHash);
 
     List<JsonNode> getLogs(long fromBlock, long toBlock, String address);
