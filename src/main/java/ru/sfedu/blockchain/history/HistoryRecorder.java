@@ -6,6 +6,7 @@ import ru.sfedu.blockchain.beans.HistoryContent;
 import ru.sfedu.blockchain.beans.enums.Status;
 import ru.sfedu.blockchain.util.JsonConverter;
 
+import java.util.Optional;
 import java.util.UUID;
 
 public class HistoryRecorder {
@@ -25,7 +26,7 @@ public class HistoryRecorder {
         log.debug("HistoryRecorder[2]: created with actor=" + this.actor);
     }
 
-    public HistoryContent record(String methodName, Status status, Object object) {
+    public Optional<HistoryContent> record(String methodName, Status status, Object object) {
         log.debug("record[1]: started. methodName=" + methodName + ", status=" + status
                 + ", object=" + (object != null ? object.getClass().getSimpleName() : "null"));
         if (methodName == null || methodName.isBlank()) {
@@ -46,12 +47,18 @@ public class HistoryRecorder {
                 object.getClass().getSimpleName(),
                 actor,
                 methodName,
-                JsonConverter.objectToMap(object),
+                null,
                 status);
 
-        HistoryContent saved = repository.save(content);
-        log.info("record[5]: history saved for " + content.getClassName()
-                + ", method=" + methodName + ", status=" + status);
-        return saved;
+        try {
+            content.setObject(JsonConverter.objectToMap(object));
+            HistoryContent saved = repository.save(content);
+            log.info("record[5]: history saved for " + content.getClassName()
+                    + ", method=" + methodName + ", status=" + status);
+            return Optional.of(saved);
+        } catch (RuntimeException ex) {
+            log.error("record[6]: history is unavailable, operation continues: " + ex.getMessage());
+            return Optional.empty();
+        }
     }
 }
