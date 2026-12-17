@@ -24,7 +24,23 @@
 
     <settings>
         <setting name="actor">system</setting>
-        <setting name="db.url">jdbc:hsqldb:mem:blockchain</setting>
+        <setting name="db.platform">postgres</setting>
+        <setting name="db.url">jdbc:postgresql://localhost:5432/blockchain</setting>
+        <setting name="db.user">blockchain</setting>
+        <setting name="db.password">blockchain</setting>
         <setting name="mongo.uri">mongodb://localhost:27017/blockchain</setting>
+        <setting name="eth.rpc.url">https://ethereum-rpc.publicnode.com</setting>
+        <setting name="eth.chain.id">1</setting>
+        <setting name="eth.start.block">19000000</setting>
+        <setting name="eth.batch.size">10</setting>
+        <setting name="eth.timeout.seconds">20</setting>
+        <setting name="eth.receipts.enabled">true</setting>
+        <setting name="eth.retry.max.attempts">3</setting>
+        <setting name="eth.retry.delay.millis">500</setting>
+        <setting name="eth.poll.interval.millis">5000</setting>
+        <setting name="eth.anomaly.suspicious.volume.threshold">100000000000000000000</setting>
+        <setting name="eth.anomaly.high.frequency.threshold">10</setting>
+        <setting name="eth.anomaly.high.frequency.window.seconds">3600</setting>
+        <setting name="eth.anomaly.mixer.addresses"></setting>
     </settings>
 </environment>

@@ -57,7 +57,10 @@ public class EnvironmentConfigTest {
         assertEquals(EXPECTED_PLANETS, config.getPlanets());
         assertEquals(EXPECTED_MONTHS, config.getMonths());
         assertEquals(Constants.DEFAULT_ACTOR, config.getSetting("actor"));
-        assertEquals("jdbc:hsqldb:mem:blockchain", config.getSetting("db.url"));
+        assertEquals("jdbc:postgresql://localhost:5432/blockchain", config.getSetting("db.url"));
+        assertEquals(Constants.DEFAULT_DB_PLATFORM, config.getSetting("db.platform"));
+        assertEquals(Constants.DEFAULT_ETH_RPC_URL, config.getSetting("eth.rpc.url"));
+        assertEquals(String.valueOf(Constants.DEFAULT_ETH_CHAIN_ID), config.getSetting("eth.chain.id"));
     }
 
     @Test(expected = ConfigException.class)
@@ -78,6 +81,7 @@ public class EnvironmentConfigTest {
         assertEquals(EXPECTED_MONTHS, config.getMonths());
         assertEquals(Constants.DEFAULT_ACTOR, config.getSetting("actor"));
         assertNotNull(config.getSetting("mongo.uri"));
+        assertEquals(Constants.DEFAULT_ETH_RPC_URL, config.getSetting("eth.rpc.url"));
     }
 
     @Test
@@ -89,7 +93,10 @@ public class EnvironmentConfigTest {
         assertEquals(EXPECTED_PLANETS, config.getPlanets());
         assertEquals(EXPECTED_MONTHS, config.getMonths());
         assertEquals(Constants.DEFAULT_ACTOR, config.getSetting("actor"));
-        assertEquals("jdbc:hsqldb:mem:blockchain", config.getSetting("db.url"));
+        assertEquals("jdbc:postgresql://localhost:5432/blockchain", config.getSetting("db.url"));
+        assertEquals(Constants.DEFAULT_DB_PLATFORM, config.getSetting("db.platform"));
+        assertEquals(Constants.DEFAULT_ETH_RPC_URL, config.getSetting("eth.rpc.url"));
+        assertEquals(String.valueOf(Constants.DEFAULT_ETH_CHAIN_ID), config.getSetting("eth.chain.id"));
     }
 
     @Test

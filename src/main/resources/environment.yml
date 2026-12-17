@@ -20,5 +20,21 @@ months:
 
 settings:
   actor: system
-  db.url: jdbc:hsqldb:mem:blockchain
+  db.platform: postgres
+  db.url: jdbc:postgresql://localhost:5432/blockchain
+  db.user: blockchain
+  db.password: blockchain
   mongo.uri: mongodb://localhost:27017/blockchain
+  eth.rpc.url: https://ethereum-rpc.publicnode.com
+  eth.chain.id: 1
+  eth.start.block: 19000000
+  eth.batch.size: 10
+  eth.timeout.seconds: 20
+  eth.receipts.enabled: true
+  eth.retry.max.attempts: 3
+  eth.retry.delay.millis: 500
+  eth.poll.interval.millis: 5000
+  eth.anomaly.suspicious.volume.threshold: "100000000000000000000"
+  eth.anomaly.high.frequency.threshold: 10
+  eth.anomaly.high.frequency.window.seconds: 3600
+  eth.anomaly.mixer.addresses: ""

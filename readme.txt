@@ -1,0 +1,94 @@
+BlockchainAnal CLI
+==================
+
+Сборка исполняемого JAR:
+
+    mvn clean package
+
+Запуск:
+
+    java -jar target/blockchainAnal-1.0-SNAPSHOT.jar --provider <provider> --command <command> [опции]
+
+Общие опции:
+
+    --provider, -p   csv | xml | db | eth | service
+    --command, -c    команда выбранного провайдера
+    --help, -h       справка
+    --version        версия
+
+Провайдеры файлов и БД: csv, xml, db
+------------------------------------
+Команды CRUD:
+
+    create --entity <Entity> --args "field=value,field2=value2"
+    read   --entity <Entity> --id <id>
+    update --entity <Entity> --id <id> --args "field=value"
+    delete --entity <Entity> --id <id>
+    list   --entity <Entity>
+
+Сущности: Block, Transaction, Address, Token, TokenTransfer, LogEvent,
+Anomaly, Reorganization, IndexerStatus.
+
+Поля задаются через --args (можно повторять --arg/--field, пары через запятую).
+Даты в формате ISO: 2026-01-31T12:00:00. Enum-значения без учёта регистра.
+
+Каталог файлов для csv/xml: JVM-свойство -Dblockchain.data.dir (по умолчанию data).
+Параметры БД для db: db.platform, db.url, db.user, db.password в конфигурационном
+файле или JVM-свойства -Dblockchain.db.platform, -Dblockchain.db.url и т.д.
+
+Примеры:
+
+    java -Dblockchain.data.dir=/tmp/blockchain-data -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
+        --provider csv --command create --entity Block \
+        --args "blockNumber=1,blockHash=0x01,parentHash=0x00,timestamp=2026-01-01T10:00:00,txCount=2"
+
+    java -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
+        --provider xml --command list --entity Block
+
+    java -Dblockchain.db.platform=h2 \
+         -Dblockchain.db.url="jdbc:h2:mem:blockchain;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1" \
+         -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
+        --provider db --command read --entity Block --id 1
+
+Провайдер eth (напрямую Ethereum JSON-RPC)
+------------------------------------------
+    head                       Последний номер блока
+    chain-id                   Идентификатор сети
+    block --number <N>         Блок по номеру
+    block --hash <0x...>       Блок по хэшу
+    tx --hash <0x...>          Чек транзакции
+    logs --from <N> --to <N> [--contract <0x...>]
+
+Параметры RPC берутся из eth.* конфигурации или JVM-свойств blockchain.eth.*.
+
+Провайдер service (индексатор и аналитика)
+------------------------------------------
+    sync                         Синхронизация от последнего обработанного блока
+    sync --from <N> --to <N>     Синхронизация диапазона блоков
+    sync --follow [--iterations <N>]
+                                 Непрерывная синхронизация; --iterations ограничивает
+                                 число проходов (для проверки/скриптов)
+    start / stop                 Запуск/остановка фонового индексатора
+    status                       Статус индексатора
+    block --number <N> | --hash <0x...>
+    tx --hash <0x...>
+    address --address <0x...>    Сводка по адресу
+    address --top <N>            Топ адресов по числу транзакций
+    transactions --address <0x...>
+    tokens                       Сохранённые токены
+    transfers --address <0x...>  Переводы токенов по адресу/контракту
+    logs --contract <0x...>      События логов контракта
+    anomalies                    Сохранённые аномалии
+    reorgs                       Реорганизации
+    speed --from <ISO> --to <ISO>
+                                 Скорость индексации за период
+
+Коды возврата:
+
+    0 — успешное выполнение;
+    1 — ошибка выполнения или запись не найдена;
+    2 — неверные аргументы командной строки.
+
+Настройки читаются из environment.properties (yml/xml) через
+-Dblockchain.config.path=<путь>; остальные параметры переопределяются
+JVM-свойствами blockchain.*. Логи пишутся в logs/app.log и на консоль.
