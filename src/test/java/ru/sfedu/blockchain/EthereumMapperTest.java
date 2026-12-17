@@ -69,6 +69,21 @@ public class EthereumMapperTest {
     }
 
     @Test
+    public void testMapTransactionWithOnlyHash() throws Exception {
+        JsonNode node = JSON.readTree("{\"hash\":\"0xminimal\"}");
+
+        Transaction transaction = mapper.mapTransaction(node, null);
+
+        assertEquals("0xminimal", transaction.getTxHash());
+        assertNull(transaction.getBlockNumber());
+        assertNull(transaction.getFromAddress());
+        assertNull(transaction.getToAddress());
+        assertNull(transaction.getValue());
+        assertNull(transaction.getTimestamp());
+        assertNull(transaction.getStatus());
+    }
+
+    @Test
     public void testMapTransactionWithoutToAddress() throws Exception {
         JsonNode node = JSON.readTree("{\"hash\":\"0xcreate\",\"value\":\"0x1\"}");
 
