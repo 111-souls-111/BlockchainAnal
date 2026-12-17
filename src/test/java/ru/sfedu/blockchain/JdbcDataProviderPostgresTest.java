@@ -7,6 +7,8 @@ import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import ru.sfedu.blockchain.beans.Block;
+import ru.sfedu.blockchain.beans.LogEvent;
+import ru.sfedu.blockchain.beans.TokenTransfer;
 import ru.sfedu.blockchain.beans.Transaction;
 import ru.sfedu.blockchain.db.DatabaseConfig;
 import ru.sfedu.blockchain.db.DbConnectionFactory;
@@ -16,10 +18,16 @@ import ru.sfedu.blockchain.db.JdbcDataProvider;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -133,6 +141,134 @@ public class JdbcDataProviderPostgresTest extends TestBase {
     @Test
     public void testDeleteRecordWithoutId() {
         assertFalse(provider.deleteRecord(new Block()));
+    }
+
+    @Test
+    public void testFindByAndFindOneBy() {
+        provider.saveRecord(createBlock());
+        provider.saveRecord(createSecondBlock());
+
+        List<Block> byHash = provider.findBy("blockHash", "0xhash2");
+        Optional<Block> byNumber = provider.findOneBy("blockNumber", 1L);
+
+        assertEquals(1, byHash.size());
+        assertEquals(Long.valueOf(2L), byHash.get(0).getBlockNumber());
+        assertTrue(byNumber.isPresent());
+        assertEquals("0xhash1", byNumber.get().getBlockHash());
+        assertFalse(provider.findOneBy("blockNumber", 99L).isPresent());
+        assertTrue(provider.findBy("blockHash", null).isEmpty());
+    }
+
+    @Test
+    public void testFindBetweenExistsCountAndMax() {
+        Block third = new Block(3L, "0xhash3", null,
+                LocalDateTime.of(2026, 1, 3, 12, 0), 2);
+        provider.saveRecord(createBlock());
+        provider.saveRecord(createSecondBlock());
+        provider.saveRecord(third);
+
+        List<Block> range = provider.findBetween("blockNumber", 1L, 2L);
+        List<Block> nullParents = provider.findBy("parentHash", null);
+
+        assertEquals(2, range.size());
+        assertEquals(Long.valueOf(1L), range.get(0).getBlockNumber());
+        assertEquals(1, nullParents.size());
+        assertEquals("0xhash3", nullParents.get(0).getBlockHash());
+        assertTrue(provider.findBetween("blockNumber", 10L, 20L).isEmpty());
+        assertTrue(provider.existsBy("blockHash", "0xhash3"));
+        assertFalse(provider.existsBy("blockHash", "0xmissing"));
+        assertEquals(3L, provider.count());
+        assertEquals(2L, provider.count("txCount", 2));
+        assertEquals(3L, ((Number) provider.max("blockNumber").get()).longValue());
+    }
+
+    @Test
+    public void testQueryOnTransactions() throws SQLException {
+        dropTable("transaction");
+        JdbcDataProvider<Transaction> transactionProvider =
+                new JdbcDataProvider<>(Transaction.class, connection, false);
+        transactionProvider.initDataSource();
+        try {
+            Transaction saved = transactionProvider.saveRecord(createTransaction());
+            Transaction second = createTransaction();
+            second.setTxHash("0xtx2");
+            second.setBlockNumber(2L);
+            transactionProvider.saveRecord(second);
+
+            List<Transaction> byFrom = transactionProvider.findBy("fromAddress", "0xfrom");
+            List<Transaction> byBlock = transactionProvider.findBetween("blockNumber", 1L, 1L);
+            Optional<Object> maxBlock = transactionProvider.max("blockNumber");
+            boolean exists = transactionProvider.existsBy("txHash", "0xtx2");
+            long count = transactionProvider.count("toAddress", "0xto");
+
+            assertEquals(2, byFrom.size());
+            assertEquals(1, byBlock.size());
+            assertEquals(saved.getTxHash(), byBlock.get(0).getTxHash());
+            assertEquals(2L, ((Number) maxBlock.get()).longValue());
+            assertTrue(exists);
+            assertEquals(2L, count);
+        } finally {
+            transactionProvider.close();
+        }
+    }
+
+    @Test
+    public void testIndexesCreated() throws SQLException {
+        dropTable("logevent");
+        dropTable("tokentransfer");
+        JdbcDataProvider<Transaction> transactionProvider =
+                new JdbcDataProvider<>(Transaction.class, connection, false);
+        transactionProvider.initDataSource();
+        JdbcDataProvider<LogEvent> logProvider =
+                new JdbcDataProvider<>(LogEvent.class, connection, false);
+        logProvider.initDataSource();
+        JdbcDataProvider<TokenTransfer> transferProvider =
+                new JdbcDataProvider<>(TokenTransfer.class, connection, false);
+        transferProvider.initDataSource();
+
+        Set<String> blockIndexes = indexNames("block");
+        assertTrue(blockIndexes.contains("idx_block_blocknumber"));
+        assertTrue(blockIndexes.contains("idx_block_blockhash"));
+        assertTrue(blockIndexes.contains("idx_block_timestamp"));
+
+        Set<String> transactionIndexes = indexNames("transaction");
+        assertTrue(transactionIndexes.contains("idx_transaction_txhash"));
+        assertTrue(transactionIndexes.contains("idx_transaction_fromaddress"));
+        assertTrue(transactionIndexes.contains("idx_transaction_toaddress"));
+
+        assertTrue(indexNames("logevent").contains("idx_logevent_contractaddress"));
+        assertTrue(indexNames("tokentransfer").contains("idx_tokentransfer_contractaddress"));
+        assertTrue(indexNames("tokentransfer").contains("idx_tokentransfer_fromaddress"));
+        assertTrue(indexNames("tokentransfer").contains("idx_tokentransfer_toaddress"));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testUnknownColumnRejected() {
+        provider.findBy("unknownColumn", "x");
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testNullColumnRejected() {
+        provider.findBetween(null, 1L, 2L);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testNullRangeBoundaryRejected() {
+        provider.findBetween("blockNumber", 1L, null);
+    }
+
+    private Set<String> indexNames(String table) throws SQLException {
+        Set<String> names = new HashSet<>();
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT indexname FROM pg_indexes WHERE tablename = ?")) {
+            statement.setString(1, table);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                while (resultSet.next()) {
+                    names.add(resultSet.getString(1).toLowerCase(Locale.ROOT));
+                }
+            }
+        }
+        return names;
     }
 
     @Test

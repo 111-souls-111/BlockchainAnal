@@ -47,4 +47,27 @@ public final class DatabaseProviderFactory {
                 + ", platform=" + config.getPlatform());
         return provider;
     }
+
+    public static <T extends BaseEntity> IQueryProvider<T> createQuery(Class<T> entityClass) {
+        return createQuery(DatabaseConfig.load(), entityClass);
+    }
+
+    public static <T extends BaseEntity> IQueryProvider<T> createQuery(DatabaseConfig config,
+                                                                      Class<T> entityClass) {
+        log.debug("createQuery[1]: creating query provider for "
+                + (entityClass != null ? entityClass.getSimpleName() : "null"));
+        if (config == null) {
+            log.error("createQuery[2]: error - database config cannot be null.");
+            throw new IllegalArgumentException("Database config cannot be null");
+        }
+        if (entityClass == null) {
+            log.error("createQuery[3]: error - entity class cannot be null.");
+            throw new IllegalArgumentException("Entity class cannot be null");
+        }
+        Connection connection = DbConnectionFactory.open(config);
+        IQueryProvider<T> provider = new JdbcDataProvider<>(entityClass, connection);
+        log.debug("createQuery[4]: query provider created for " + entityClass.getSimpleName()
+                + ", platform=" + config.getPlatform());
+        return provider;
+    }
 }

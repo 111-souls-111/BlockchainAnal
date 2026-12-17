@@ -20,14 +20,19 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
-public class JdbcDataProvider<T extends BaseEntity> implements IDataProvider<T> {
+public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T> {
 
     private static final Logger log = Logger.getLogger(JdbcDataProvider.class);
 
     private static final String ID_COLUMN = "id";
+
+    private static final Set<String> INDEXED_COLUMNS = Set.of(
+            "blockNumber", "blockHash", "txHash", "fromAddress", "toAddress",
+            "timestamp", "contractAddress");
 
     private final Class<T> entityClass;
     private final Connection connection;
@@ -103,6 +108,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IDataProvider<T> 
         log.debug("initDataSource[1]: initializing table " + tableName);
         try (Statement statement = connection.createStatement()) {
             statement.execute(createSql);
+            createIndexes(statement);
             log.debug("initDataSource[2]: table " + tableName + " is ready.");
         } catch (SQLException ex) {
             log.error("initDataSource[3]: error - " + ex.getMessage());
@@ -200,6 +206,100 @@ public class JdbcDataProvider<T extends BaseEntity> implements IDataProvider<T> 
     }
 
     @Override
+    public List<T> findBy(String column, Object value) {
+        String resolved = requireColumn(column);
+        log.debug("findBy[1]: column=" + resolved + ", value=" + value);
+        List<Object> params = new ArrayList<>();
+        String condition = equalityCondition(resolved, value, params);
+        String sql = selectSql + " WHERE " + condition + " ORDER BY " + quote(ID_COLUMN);
+        List<T> records = queryList(sql, params);
+        log.debug("findBy[2]: found = " + records.size());
+        return records;
+    }
+
+    @Override
+    public Optional<T> findOneBy(String column, Object value) {
+        String resolved = requireColumn(column);
+        log.debug("findOneBy[1]: column=" + resolved + ", value=" + value);
+        List<Object> params = new ArrayList<>();
+        String condition = equalityCondition(resolved, value, params);
+        String sql = selectSql + " WHERE " + condition
+                + " ORDER BY " + quote(ID_COLUMN) + " LIMIT 1";
+        List<T> records = queryList(sql, params);
+        Optional<T> result = records.isEmpty() ? Optional.empty() : Optional.of(records.get(0));
+        log.debug("findOneBy[2]: found = " + result.isPresent());
+        return result;
+    }
+
+    @Override
+    public List<T> findBetween(String column, Object fromInclusive, Object toInclusive) {
+        String resolved = requireColumn(column);
+        log.debug("findBetween[1]: column=" + resolved + ", from=" + fromInclusive
+                + ", to=" + toInclusive);
+        if (fromInclusive == null || toInclusive == null) {
+            log.error("findBetween[2]: error - range boundaries cannot be null.");
+            throw new IllegalArgumentException("Range boundaries cannot be null");
+        }
+        List<Object> params = new ArrayList<>();
+        params.add(fromInclusive);
+        params.add(toInclusive);
+        String sql = selectSql + " WHERE " + quote(resolved) + " >= ? AND " + quote(resolved)
+                + " <= ? ORDER BY " + quote(resolved) + ", " + quote(ID_COLUMN);
+        List<T> records = queryList(sql, params);
+        log.debug("findBetween[3]: found = " + records.size());
+        return records;
+    }
+
+    @Override
+    public boolean existsBy(String column, Object value) {
+        String resolved = requireColumn(column);
+        log.debug("existsBy[1]: column=" + resolved + ", value=" + value);
+        List<Object> params = new ArrayList<>();
+        String condition = equalityCondition(resolved, value, params);
+        String sql = "SELECT " + quote(ID_COLUMN) + " FROM " + quote(tableName)
+                + " WHERE " + condition + " LIMIT 1";
+        boolean exists = exists(sql, params);
+        log.debug("existsBy[2]: exists = " + exists);
+        return exists;
+    }
+
+    @Override
+    public long count() {
+        log.debug("count[1]: counting all records in " + tableName);
+        long total = queryCount("SELECT COUNT(*) FROM " + quote(tableName), new ArrayList<>());
+        log.debug("count[2]: count = " + total);
+        return total;
+    }
+
+    @Override
+    public long count(String column, Object value) {
+        String resolved = requireColumn(column);
+        log.debug("count[3]: counting column=" + resolved + ", value=" + value);
+        List<Object> params = new ArrayList<>();
+        String condition = equalityCondition(resolved, value, params);
+        long total = queryCount("SELECT COUNT(*) FROM " + quote(tableName) + " WHERE " + condition,
+                params);
+        log.debug("count[4]: count = " + total);
+        return total;
+    }
+
+    @Override
+    public Optional<Object> max(String column) {
+        String resolved = requireColumn(column);
+        log.debug("max[1]: column=" + resolved);
+        String sql = "SELECT MAX(" + quote(resolved) + ") FROM " + quote(tableName);
+        try (PreparedStatement statement = connection.prepareStatement(sql);
+             ResultSet resultSet = statement.executeQuery()) {
+            Object result = resultSet.next() ? resultSet.getObject(1) : null;
+            log.debug("max[2]: result = " + result);
+            return Optional.ofNullable(result);
+        } catch (SQLException ex) {
+            log.error("max[3]: error - " + ex.getMessage());
+            throw new DataProviderException("Cannot find max " + resolved + " in table: " + tableName, ex);
+        }
+    }
+
+    @Override
     public void close() {
         if (!ownsConnection) {
             log.debug("close[1]: connection is external, not closing.");
@@ -211,6 +311,91 @@ public class JdbcDataProvider<T extends BaseEntity> implements IDataProvider<T> 
         } catch (SQLException ex) {
             log.error("close[3]: error - " + ex.getMessage());
             throw new DataProviderException("Cannot close database connection", ex);
+        }
+    }
+
+    private void createIndexes(Statement statement) throws SQLException {
+        for (String column : columns) {
+            if (!INDEXED_COLUMNS.contains(column)) {
+                continue;
+            }
+            String indexName = "idx_" + tableName + "_" + column;
+            String sql = "CREATE INDEX IF NOT EXISTS " + quote(indexName)
+                    + " ON " + quote(tableName) + " (" + quote(column) + ")";
+            statement.execute(sql);
+            log.debug("createIndexes[1]: index ready: " + indexName);
+        }
+    }
+
+    private String requireColumn(String column) {
+        if (column == null || column.isBlank()) {
+            log.error("requireColumn[1]: error - column name cannot be null or empty.");
+            throw new IllegalArgumentException("Column name cannot be null or empty");
+        }
+        String resolved = column.trim();
+        if (!properties.containsKey(resolved)) {
+            log.error("requireColumn[2]: error - unknown column '" + column
+                    + "' for table " + tableName);
+            throw new IllegalArgumentException("Unknown column '" + column + "' for entity "
+                    + entityClass.getSimpleName());
+        }
+        return resolved;
+    }
+
+    private String equalityCondition(String column, Object value, List<Object> params) {
+        if (value == null) {
+            return quote(column) + " IS NULL";
+        }
+        params.add(value);
+        return quote(column) + " = ?";
+    }
+
+    private List<T> queryList(String sql, List<Object> params) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            bindParams(statement, params);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                List<T> records = new ArrayList<>();
+                while (resultSet.next()) {
+                    records.add(toEntity(resultSet));
+                }
+                return records;
+            }
+        } catch (SQLException | ReflectiveOperationException ex) {
+            log.error("queryList[1]: error - " + ex.getMessage());
+            throw new DataProviderException("Cannot execute query on table: " + tableName, ex);
+        }
+    }
+
+    private boolean exists(String sql, List<Object> params) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            bindParams(statement, params);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next();
+            }
+        } catch (SQLException ex) {
+            log.error("exists[1]: error - " + ex.getMessage());
+            throw new DataProviderException("Cannot check record existence in table: " + tableName, ex);
+        }
+    }
+
+    private long queryCount(String sql, List<Object> params) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            bindParams(statement, params);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (!resultSet.next()) {
+                    return 0L;
+                }
+                return resultSet.getLong(1);
+            }
+        } catch (SQLException ex) {
+            log.error("queryCount[1]: error - " + ex.getMessage());
+            throw new DataProviderException("Cannot count records in table: " + tableName, ex);
+        }
+    }
+
+    private void bindParams(PreparedStatement statement, List<Object> params) throws SQLException {
+        for (int i = 0; i < params.size(); i++) {
+            bind(statement, i + 1, params.get(i));
         }
     }
 
