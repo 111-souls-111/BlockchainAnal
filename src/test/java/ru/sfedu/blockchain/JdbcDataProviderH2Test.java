@@ -3,6 +3,7 @@ package ru.sfedu.blockchain;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import ru.sfedu.blockchain.beans.Address;
 import ru.sfedu.blockchain.beans.BaseEntity;
 import ru.sfedu.blockchain.beans.Block;
 import ru.sfedu.blockchain.beans.Transaction;
@@ -172,6 +173,24 @@ public class JdbcDataProviderH2Test extends TestBase {
             assertEquals(saved.getTimestamp(), found.getTimestamp());
         } finally {
             transactionProvider.close();
+        }
+    }
+
+    @Test
+    public void testAddressContractRoundtrip() {
+        JdbcDataProvider<Address> addressProvider =
+                new JdbcDataProvider<>(Address.class, connection, false);
+        addressProvider.initDataSource();
+        try {
+            Address saved = addressProvider.saveRecord(new Address("0xaddr", Boolean.TRUE));
+
+            Address found = addressProvider.getRecordById(saved.getId()).get();
+
+            assertEquals("0xaddr", found.getAddress());
+            assertEquals(Boolean.TRUE, found.isContract());
+            assertEquals(Boolean.TRUE, found.getContract());
+        } finally {
+            addressProvider.close();
         }
     }
 
