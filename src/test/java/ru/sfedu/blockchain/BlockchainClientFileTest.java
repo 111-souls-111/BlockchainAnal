@@ -3,7 +3,6 @@ package ru.sfedu.blockchain;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
-import ru.sfedu.blockchain.exception.MyException;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -11,7 +10,8 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 public class BlockchainClientFileTest {
 
@@ -19,36 +19,59 @@ public class BlockchainClientFileTest {
     public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
     @Test
-    public void testUploadFilePositive() throws IOException, MyException {
+    public void testUploadFilePositive() throws IOException {
         Path file = temporaryFolder.newFile("blocks.csv").toPath();
         Files.write(file, List.of("0xa,1.5", "0xb,2.5"));
         BlockchainClient client = new BlockchainClient();
 
-        List<String> content = client.uploadFile(file.toString());
+        OperationResult<List<String>> result = client.uploadFile(file.toString());
 
-        assertNotNull(content);
-        assertEquals(2, content.size());
-        System.out.println("Загружено строк: " + content.size());
+        assertTrue(result.isSuccess());
+        assertEquals(2, result.getData().orElseThrow().size());
+        System.out.println("Загружено строк: " + result.getData().get().size());
     }
 
     @Test
-    public void testCountRecordsPositive() throws IOException, MyException {
+    public void testCountRecordsPositive() throws IOException {
         Path file = temporaryFolder.newFile("blocks.csv").toPath();
         Files.write(file, List.of("0xa,1.5", "0xb,2.5", "0xc,3.5"));
         BlockchainClient client = new BlockchainClient();
 
-        assertEquals(3, client.countRecords(file.toString()));
+        OperationResult<Integer> result = client.countRecords(file.toString());
+
+        assertTrue(result.isSuccess());
+        assertEquals(Integer.valueOf(3), result.getData().get());
     }
 
-    @Test(expected = MyException.class)
-    public void testUploadFileNegativeMissing() throws MyException {
+    @Test
+    public void testUploadFileNegativeMissing() {
         BlockchainClient client = new BlockchainClient();
-        client.uploadFile("no-such-file.csv");
+
+        OperationResult<List<String>> result = client.uploadFile("no-such-file.csv");
+
+        assertEquals(OperationResult.ResultStatus.ERROR, result.getStatus());
+        assertFalse(result.isSuccess());
+        assertFalse(result.getData().isPresent());
+        assertTrue(result.getMessage().contains("File does not exist"));
     }
 
-    @Test(expected = MyException.class)
-    public void testCountRecordsNegativeMissing() throws MyException {
+    @Test
+    public void testCountRecordsNegativeMissing() {
         BlockchainClient client = new BlockchainClient();
-        client.countRecords("no-such-file.csv");
+
+        OperationResult<Integer> result = client.countRecords("no-such-file.csv");
+
+        assertEquals(OperationResult.ResultStatus.ERROR, result.getStatus());
+        assertFalse(result.getData().isPresent());
+    }
+
+    @Test
+    public void testUploadFileNegativeNull() {
+        BlockchainClient client = new BlockchainClient();
+
+        OperationResult<List<String>> result = client.uploadFile(null);
+
+        assertEquals(OperationResult.ResultStatus.ERROR, result.getStatus());
+        assertTrue(result.getMessage().contains("File name cannot be null"));
     }
 }
