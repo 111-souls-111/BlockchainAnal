@@ -33,6 +33,7 @@ public class Address extends BaseEntity {
 
     public String getAddress() { return address; }
     public void setAddress(String address) { this.address = address; }
+    public Boolean getContract() { return isContract; }
     public Boolean isContract() { return isContract; }
     public void setContract(Boolean contract) { isContract = contract; }
     public BigDecimal getBalance() { return balance; }
