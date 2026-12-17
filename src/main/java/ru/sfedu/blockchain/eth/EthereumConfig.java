@@ -5,12 +5,19 @@ import ru.sfedu.blockchain.Constants;
 import ru.sfedu.blockchain.config.ConfigReaderFactory;
 import ru.sfedu.blockchain.config.EnvironmentConfig;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.regex.Pattern;
 
 public class EthereumConfig {
 
     private static final Logger log = Logger.getLogger(EthereumConfig.class);
+
+    private static final Pattern MIXER_ADDRESS_PATTERN = Pattern.compile("^0x[0-9a-fA-F]{40}$");
 
     private String rpcUrl;
     private long chainId;
@@ -21,12 +28,22 @@ public class EthereumConfig {
     private int retryMaxAttempts;
     private long retryDelayMillis;
     private long pollIntervalMillis;
+    private BigDecimal anomalySuspiciousVolumeThreshold;
+    private int anomalyHighFrequencyThreshold;
+    private long anomalyHighFrequencyWindowSeconds;
+    private List<String> anomalyMixerAddresses;
 
     public EthereumConfig() {
         this.receiptsEnabled = Constants.DEFAULT_ETH_RECEIPTS_ENABLED;
         this.retryMaxAttempts = Constants.DEFAULT_ETH_RETRY_MAX_ATTEMPTS;
         this.retryDelayMillis = Constants.DEFAULT_ETH_RETRY_DELAY_MILLIS;
         this.pollIntervalMillis = Constants.DEFAULT_ETH_POLL_INTERVAL_MILLIS;
+        this.anomalySuspiciousVolumeThreshold = new BigDecimal(
+                Constants.DEFAULT_ETH_ANOMALY_SUSPICIOUS_VOLUME_THRESHOLD);
+        this.anomalyHighFrequencyThreshold = Constants.DEFAULT_ETH_ANOMALY_HIGH_FREQUENCY_THRESHOLD;
+        this.anomalyHighFrequencyWindowSeconds =
+                Constants.DEFAULT_ETH_ANOMALY_HIGH_FREQUENCY_WINDOW_SECONDS;
+        this.anomalyMixerAddresses = new ArrayList<>();
     }
 
     public EthereumConfig(String rpcUrl, long chainId, long startBlock,
@@ -41,6 +58,25 @@ public class EthereumConfig {
     public EthereumConfig(String rpcUrl, long chainId, long startBlock,
                           int batchSize, int timeoutSeconds, boolean receiptsEnabled,
                           int retryMaxAttempts, long retryDelayMillis, long pollIntervalMillis) {
+        this(rpcUrl, chainId, startBlock, batchSize, timeoutSeconds, receiptsEnabled,
+                retryMaxAttempts, retryDelayMillis, pollIntervalMillis,
+                new BigDecimal(Constants.DEFAULT_ETH_ANOMALY_SUSPICIOUS_VOLUME_THRESHOLD),
+                Constants.DEFAULT_ETH_ANOMALY_HIGH_FREQUENCY_THRESHOLD,
+                Constants.DEFAULT_ETH_ANOMALY_HIGH_FREQUENCY_WINDOW_SECONDS,
+                Collections.emptyList());
+    }
+
+    public EthereumConfig(String rpcUrl, long chainId, long startBlock,
+                          int batchSize, int timeoutSeconds, boolean receiptsEnabled,
+                          int retryMaxAttempts, long retryDelayMillis, long pollIntervalMillis,
+                          BigDecimal anomalySuspiciousVolumeThreshold,
+                          int anomalyHighFrequencyThreshold,
+                          long anomalyHighFrequencyWindowSeconds,
+                          List<String> anomalyMixerAddresses) {
+        if (anomalySuspiciousVolumeThreshold == null) {
+            log.error("EthereumConfig[1]: error - suspicious volume threshold cannot be null.");
+            throw new IllegalArgumentException("Suspicious volume threshold cannot be null");
+        }
         this.rpcUrl = rpcUrl;
         this.chainId = chainId;
         this.startBlock = startBlock;
@@ -50,6 +86,10 @@ public class EthereumConfig {
         this.retryMaxAttempts = retryMaxAttempts;
         this.retryDelayMillis = retryDelayMillis;
         this.pollIntervalMillis = pollIntervalMillis;
+        this.anomalySuspiciousVolumeThreshold = anomalySuspiciousVolumeThreshold;
+        this.anomalyHighFrequencyThreshold = anomalyHighFrequencyThreshold;
+        this.anomalyHighFrequencyWindowSeconds = anomalyHighFrequencyWindowSeconds;
+        setAnomalyMixerAddresses(anomalyMixerAddresses);
     }
 
     public static EthereumConfig load() {
@@ -88,9 +128,28 @@ public class EthereumConfig {
         long pollIntervalMillis = number(Constants.ETH_POLL_INTERVAL_MILLIS_PROPERTY,
                 environment.getSetting(Constants.ETH_POLL_INTERVAL_MILLIS),
                 Constants.DEFAULT_ETH_POLL_INTERVAL_MILLIS);
+        BigDecimal anomalySuspiciousVolumeThreshold = decimal(
+                Constants.ETH_ANOMALY_SUSPICIOUS_VOLUME_THRESHOLD_PROPERTY,
+                environment.getSetting(Constants.ETH_ANOMALY_SUSPICIOUS_VOLUME_THRESHOLD),
+                Constants.DEFAULT_ETH_ANOMALY_SUSPICIOUS_VOLUME_THRESHOLD);
+        int anomalyHighFrequencyThreshold = (int) number(
+                Constants.ETH_ANOMALY_HIGH_FREQUENCY_THRESHOLD_PROPERTY,
+                environment.getSetting(Constants.ETH_ANOMALY_HIGH_FREQUENCY_THRESHOLD),
+                Constants.DEFAULT_ETH_ANOMALY_HIGH_FREQUENCY_THRESHOLD);
+        long anomalyHighFrequencyWindowSeconds = number(
+                Constants.ETH_ANOMALY_HIGH_FREQUENCY_WINDOW_SECONDS_PROPERTY,
+                environment.getSetting(Constants.ETH_ANOMALY_HIGH_FREQUENCY_WINDOW_SECONDS),
+                Constants.DEFAULT_ETH_ANOMALY_HIGH_FREQUENCY_WINDOW_SECONDS);
+        String mixerAddressesValue = text(Constants.ETH_ANOMALY_MIXER_ADDRESSES_PROPERTY,
+                environment.getSetting(Constants.ETH_ANOMALY_MIXER_ADDRESSES),
+                Constants.DEFAULT_ETH_ANOMALY_MIXER_ADDRESSES);
+        List<String> anomalyMixerAddresses = parseMixerAddresses(mixerAddressesValue);
 
         EthereumConfig config = new EthereumConfig(url, chainId, startBlock, batchSize,
-                timeoutSeconds, receiptsEnabled, retryMaxAttempts, retryDelayMillis, pollIntervalMillis);
+                timeoutSeconds, receiptsEnabled, retryMaxAttempts, retryDelayMillis,
+                pollIntervalMillis, anomalySuspiciousVolumeThreshold,
+                anomalyHighFrequencyThreshold, anomalyHighFrequencyWindowSeconds,
+                anomalyMixerAddresses);
         config.validate();
         log.debug("load[3]: loaded ethereum config: " + config);
         return config;
@@ -117,6 +176,16 @@ public class EthereumConfig {
         }
     }
 
+    private static BigDecimal decimal(String property, String configValue, String fallback) {
+        String value = text(property, configValue, fallback);
+        try {
+            return new BigDecimal(value);
+        } catch (NumberFormatException ex) {
+            log.error("decimal[1]: error - " + property + " is not a number: " + value);
+            throw new IllegalArgumentException("Parameter " + property + " must be a number: " + value, ex);
+        }
+    }
+
     private static boolean bool(String property, String configValue, boolean fallback) {
         String value = text(property, configValue, String.valueOf(fallback));
         if ("true".equalsIgnoreCase(value)) {
@@ -127,6 +196,20 @@ public class EthereumConfig {
         }
         log.error("bool[1]: error - " + property + " is not a boolean: " + value);
         throw new IllegalArgumentException("Parameter " + property + " must be true or false: " + value);
+    }
+
+    private static List<String> parseMixerAddresses(String value) {
+        if (value == null || value.isBlank()) {
+            return Collections.emptyList();
+        }
+        List<String> addresses = new ArrayList<>();
+        for (String part : value.split(",")) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty()) {
+                addresses.add(trimmed);
+            }
+        }
+        return addresses;
     }
 
     public void validate() {
@@ -173,6 +256,29 @@ public class EthereumConfig {
         if (pollIntervalMillis <= 0) {
             log.error("validate[10]: error - poll interval must be positive.");
             throw new IllegalArgumentException("Poll interval must be positive: " + pollIntervalMillis);
+        }
+        if (anomalySuspiciousVolumeThreshold == null
+                || anomalySuspiciousVolumeThreshold.signum() < 0) {
+            log.error("validate[11]: error - suspicious volume threshold cannot be negative.");
+            throw new IllegalArgumentException(
+                    "Suspicious volume threshold cannot be negative: " + anomalySuspiciousVolumeThreshold);
+        }
+        if (anomalyHighFrequencyThreshold <= 0) {
+            log.error("validate[12]: error - high frequency threshold must be positive.");
+            throw new IllegalArgumentException(
+                    "High frequency threshold must be positive: " + anomalyHighFrequencyThreshold);
+        }
+        if (anomalyHighFrequencyWindowSeconds <= 0) {
+            log.error("validate[13]: error - high frequency window must be positive.");
+            throw new IllegalArgumentException(
+                    "High frequency window must be positive: " + anomalyHighFrequencyWindowSeconds);
+        }
+        for (String mixerAddress : anomalyMixerAddresses) {
+            if (mixerAddress == null
+                    || !MIXER_ADDRESS_PATTERN.matcher(mixerAddress.trim()).matches()) {
+                log.error("validate[14]: error - invalid mixer address: " + mixerAddress);
+                throw new IllegalArgumentException("Invalid mixer address: " + mixerAddress);
+            }
         }
     }
 
@@ -248,6 +354,44 @@ public class EthereumConfig {
         this.pollIntervalMillis = pollIntervalMillis;
     }
 
+    public BigDecimal getAnomalySuspiciousVolumeThreshold() {
+        return anomalySuspiciousVolumeThreshold;
+    }
+
+    public void setAnomalySuspiciousVolumeThreshold(BigDecimal anomalySuspiciousVolumeThreshold) {
+        if (anomalySuspiciousVolumeThreshold == null) {
+            log.error("setAnomalySuspiciousVolumeThreshold[1]: error - threshold cannot be null.");
+            throw new IllegalArgumentException("Suspicious volume threshold cannot be null");
+        }
+        this.anomalySuspiciousVolumeThreshold = anomalySuspiciousVolumeThreshold;
+    }
+
+    public int getAnomalyHighFrequencyThreshold() {
+        return anomalyHighFrequencyThreshold;
+    }
+
+    public void setAnomalyHighFrequencyThreshold(int anomalyHighFrequencyThreshold) {
+        this.anomalyHighFrequencyThreshold = anomalyHighFrequencyThreshold;
+    }
+
+    public long getAnomalyHighFrequencyWindowSeconds() {
+        return anomalyHighFrequencyWindowSeconds;
+    }
+
+    public void setAnomalyHighFrequencyWindowSeconds(long anomalyHighFrequencyWindowSeconds) {
+        this.anomalyHighFrequencyWindowSeconds = anomalyHighFrequencyWindowSeconds;
+    }
+
+    public List<String> getAnomalyMixerAddresses() {
+        return Collections.unmodifiableList(anomalyMixerAddresses);
+    }
+
+    public void setAnomalyMixerAddresses(List<String> anomalyMixerAddresses) {
+        this.anomalyMixerAddresses = anomalyMixerAddresses == null
+                ? new ArrayList<>()
+                : new ArrayList<>(anomalyMixerAddresses);
+    }
+
     @Override
     public String toString() {
         return "EthereumConfig{rpcUrl='" + rpcUrl + "', chainId=" + chainId
@@ -256,6 +400,10 @@ public class EthereumConfig {
                 + ", receiptsEnabled=" + receiptsEnabled
                 + ", retryMaxAttempts=" + retryMaxAttempts
                 + ", retryDelayMillis=" + retryDelayMillis
-                + ", pollIntervalMillis=" + pollIntervalMillis + '}';
+                + ", pollIntervalMillis=" + pollIntervalMillis
+                + ", anomalySuspiciousVolumeThreshold=" + anomalySuspiciousVolumeThreshold
+                + ", anomalyHighFrequencyThreshold=" + anomalyHighFrequencyThreshold
+                + ", anomalyHighFrequencyWindowSeconds=" + anomalyHighFrequencyWindowSeconds
+                + ", anomalyMixerAddresses=" + anomalyMixerAddresses + '}';
     }
 }

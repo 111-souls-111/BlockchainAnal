@@ -38,5 +38,9 @@
         <setting name="eth.retry.max.attempts">3</setting>
         <setting name="eth.retry.delay.millis">500</setting>
         <setting name="eth.poll.interval.millis">5000</setting>
+        <setting name="eth.anomaly.suspicious.volume.threshold">100000000000000000000</setting>
+        <setting name="eth.anomaly.high.frequency.threshold">10</setting>
+        <setting name="eth.anomaly.high.frequency.window.seconds">3600</setting>
+        <setting name="eth.anomaly.mixer.addresses"></setting>
     </settings>
 </environment>

@@ -49,6 +49,10 @@ public final class Constants {
     public static final String ETH_RETRY_MAX_ATTEMPTS = "eth.retry.max.attempts";
     public static final String ETH_RETRY_DELAY_MILLIS = "eth.retry.delay.millis";
     public static final String ETH_POLL_INTERVAL_MILLIS = "eth.poll.interval.millis";
+    public static final String ETH_ANOMALY_SUSPICIOUS_VOLUME_THRESHOLD = "eth.anomaly.suspicious.volume.threshold";
+    public static final String ETH_ANOMALY_HIGH_FREQUENCY_THRESHOLD = "eth.anomaly.high.frequency.threshold";
+    public static final String ETH_ANOMALY_HIGH_FREQUENCY_WINDOW_SECONDS = "eth.anomaly.high.frequency.window.seconds";
+    public static final String ETH_ANOMALY_MIXER_ADDRESSES = "eth.anomaly.mixer.addresses";
 
     public static final String ETH_RPC_URL_PROPERTY = "blockchain.eth.rpc.url";
     public static final String ETH_CHAIN_ID_PROPERTY = "blockchain.eth.chain.id";
@@ -59,6 +63,14 @@ public final class Constants {
     public static final String ETH_RETRY_MAX_ATTEMPTS_PROPERTY = "blockchain.eth.retry.max.attempts";
     public static final String ETH_RETRY_DELAY_MILLIS_PROPERTY = "blockchain.eth.retry.delay.millis";
     public static final String ETH_POLL_INTERVAL_MILLIS_PROPERTY = "blockchain.eth.poll.interval.millis";
+    public static final String ETH_ANOMALY_SUSPICIOUS_VOLUME_THRESHOLD_PROPERTY =
+            "blockchain.eth.anomaly.suspicious.volume.threshold";
+    public static final String ETH_ANOMALY_HIGH_FREQUENCY_THRESHOLD_PROPERTY =
+            "blockchain.eth.anomaly.high.frequency.threshold";
+    public static final String ETH_ANOMALY_HIGH_FREQUENCY_WINDOW_SECONDS_PROPERTY =
+            "blockchain.eth.anomaly.high.frequency.window.seconds";
+    public static final String ETH_ANOMALY_MIXER_ADDRESSES_PROPERTY =
+            "blockchain.eth.anomaly.mixer.addresses";
 
     public static final String DEFAULT_ETH_RPC_URL = "https://ethereum-rpc.publicnode.com";
     public static final long DEFAULT_ETH_CHAIN_ID = 1L;
@@ -69,6 +81,11 @@ public final class Constants {
     public static final int DEFAULT_ETH_RETRY_MAX_ATTEMPTS = 3;
     public static final long DEFAULT_ETH_RETRY_DELAY_MILLIS = 500L;
     public static final long DEFAULT_ETH_POLL_INTERVAL_MILLIS = 5000L;
+    public static final String DEFAULT_ETH_ANOMALY_SUSPICIOUS_VOLUME_THRESHOLD =
+            "100000000000000000000";
+    public static final int DEFAULT_ETH_ANOMALY_HIGH_FREQUENCY_THRESHOLD = 10;
+    public static final long DEFAULT_ETH_ANOMALY_HIGH_FREQUENCY_WINDOW_SECONDS = 3600L;
+    public static final String DEFAULT_ETH_ANOMALY_MIXER_ADDRESSES = "";
 
     private Constants() {
     }
