@@ -50,6 +50,32 @@ public class BeansModelTest {
         assertTrue(new Address() instanceof BaseEntity);
         assertTrue(new TokenTransfer() instanceof BaseEntity);
         assertTrue(new LogEvent() instanceof BaseEntity);
+        assertTrue(new Token() instanceof BaseEntity);
+        assertTrue(new Anomaly() instanceof BaseEntity);
+        assertTrue(new Reorganization() instanceof BaseEntity);
+        assertTrue(new IndexerStatus() instanceof BaseEntity);
+        assertFalse("HistoryContent хранится в MongoDB отдельно",
+                BaseEntity.class.isAssignableFrom(HistoryContent.class));
+    }
+
+    @Test
+    public void testQueryEntitiesInheritBaseEntityFields() {
+        LocalDateTime created = LocalDateTime.of(2026, 1, 15, 12, 0);
+        Token token = new Token();
+        token.setId(5L);
+        token.setCreatedDate(created);
+        Anomaly anomaly = new Anomaly();
+        anomaly.setId(6L);
+        Reorganization reorg = new Reorganization();
+        reorg.setId(7L);
+        IndexerStatus status = new IndexerStatus();
+        status.setId(8L);
+
+        assertEquals(Long.valueOf(5L), token.getId());
+        assertEquals(created, token.getCreatedDate());
+        assertEquals(Long.valueOf(6L), anomaly.getId());
+        assertEquals(Long.valueOf(7L), reorg.getId());
+        assertEquals(Long.valueOf(8L), status.getId());
     }
 
     @Test
