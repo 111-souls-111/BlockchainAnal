@@ -1,0 +1,577 @@
+package ru.sfedu.blockchain.indexer;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.apache.log4j.Logger;
+import ru.sfedu.blockchain.beans.Block;
+import ru.sfedu.blockchain.beans.IndexerStatus;
+import ru.sfedu.blockchain.beans.LogEvent;
+import ru.sfedu.blockchain.beans.Reorganization;
+import ru.sfedu.blockchain.beans.TokenTransfer;
+import ru.sfedu.blockchain.beans.Transaction;
+import ru.sfedu.blockchain.beans.enums.IndexerState;
+import ru.sfedu.blockchain.db.DatabaseConfig;
+import ru.sfedu.blockchain.db.DatabaseProviderFactory;
+import ru.sfedu.blockchain.db.IQueryProvider;
+import ru.sfedu.blockchain.eth.EthereumConfig;
+import ru.sfedu.blockchain.eth.EthereumMapper;
+import ru.sfedu.blockchain.eth.EthereumRpcClient;
+import ru.sfedu.blockchain.eth.IEthereumRpcClient;
+import ru.sfedu.blockchain.eth.RpcException;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Supplier;
+
+public class IndexerService implements AutoCloseable {
+
+    private static final Logger log = Logger.getLogger(IndexerService.class);
+
+    private static final int MAX_REORGANIZATIONS_PER_SYNC = 1000;
+
+    private final IEthereumRpcClient rpcClient;
+    private final EthereumMapper mapper;
+    private final IQueryProvider<Block> blockProvider;
+    private final IQueryProvider<Transaction> transactionProvider;
+    private final IQueryProvider<LogEvent> logProvider;
+    private final IQueryProvider<TokenTransfer> tokenTransferProvider;
+    private final IQueryProvider<Reorganization> reorganizationProvider;
+    private final IndexerStateStore stateStore;
+    private final EthereumConfig config;
+
+    private final Object lifecycleLock = new Object();
+    private volatile boolean running;
+    private volatile Thread worker;
+
+    public IndexerService(IEthereumRpcClient rpcClient,
+                          EthereumMapper mapper,
+                          IQueryProvider<Block> blockProvider,
+                          IQueryProvider<Transaction> transactionProvider,
+                          IQueryProvider<LogEvent> logProvider,
+                          IQueryProvider<TokenTransfer> tokenTransferProvider,
+                          IQueryProvider<Reorganization> reorganizationProvider,
+                          IndexerStateStore stateStore,
+                          EthereumConfig config) {
+        this.rpcClient = require("Ethereum rpc client", rpcClient);
+        this.mapper = require("Ethereum mapper", mapper);
+        this.blockProvider = require("Block provider", blockProvider);
+        this.transactionProvider = require("Transaction provider", transactionProvider);
+        this.logProvider = require("Log provider", logProvider);
+        this.tokenTransferProvider = require("Token transfer provider", tokenTransferProvider);
+        this.reorganizationProvider = require("Reorganization provider", reorganizationProvider);
+        this.stateStore = require("Indexer state store", stateStore);
+        this.config = require("Ethereum config", config);
+        log.debug("IndexerService[1]: created.");
+    }
+
+    public static IndexerService create(EthereumConfig ethConfig) {
+        return create(ethConfig, DatabaseConfig.load());
+    }
+
+    public static IndexerService create(EthereumConfig ethConfig, DatabaseConfig dbConfig) {
+        if (ethConfig == null) {
+            log.error("create[1]: error - ethereum config cannot be null.");
+            throw new IllegalArgumentException("Ethereum config cannot be null");
+        }
+        if (dbConfig == null) {
+            log.error("create[2]: error - database config cannot be null.");
+            throw new IllegalArgumentException("Database config cannot be null");
+        }
+        IQueryProvider<Block> blockProvider = DatabaseProviderFactory.createQuery(dbConfig, Block.class);
+        IQueryProvider<Transaction> transactionProvider =
+                DatabaseProviderFactory.createQuery(dbConfig, Transaction.class);
+        IQueryProvider<LogEvent> logProvider = DatabaseProviderFactory.createQuery(dbConfig, LogEvent.class);
+        IQueryProvider<TokenTransfer> tokenTransferProvider =
+                DatabaseProviderFactory.createQuery(dbConfig, TokenTransfer.class);
+        IQueryProvider<Reorganization> reorganizationProvider =
+                DatabaseProviderFactory.createQuery(dbConfig, Reorganization.class);
+
+        blockProvider.initDataSource();
+        transactionProvider.initDataSource();
+        logProvider.initDataSource();
+        tokenTransferProvider.initDataSource();
+        reorganizationProvider.initDataSource();
+
+        IndexerStateStore stateStore = new IndexerStateStore(
+                DatabaseProviderFactory.createQuery(dbConfig, IndexerStatus.class));
+        stateStore.init();
+
+        IEthereumRpcClient rpcClient = new EthereumRpcClient(ethConfig);
+        log.debug("create[3]: indexer created for database platform=" + dbConfig.getPlatform());
+        return new IndexerService(rpcClient, new EthereumMapper(), blockProvider,
+                transactionProvider, logProvider, tokenTransferProvider,
+                reorganizationProvider, stateStore, ethConfig);
+    }
+
+    public synchronized IndexingResult sync(long fromBlock, long toBlock) {
+        log.info("sync[1]: fromBlock=" + fromBlock + ", toBlock=" + toBlock);
+        if (fromBlock < 0 || toBlock < 0) {
+            log.error("sync[2]: error - block numbers cannot be negative.");
+            return IndexingResult.failure(fromBlock, toBlock, -1L,
+                    "Block numbers cannot be negative");
+        }
+        long currentLast;
+        try {
+            currentLast = stateStore.lastProcessedBlock(-1L);
+        } catch (RuntimeException ex) {
+            log.error("sync[3]: error - cannot read indexer state: " + ex.getMessage());
+            return IndexingResult.failure(fromBlock, toBlock, -1L,
+                    "Cannot read indexer state: " + ex.getMessage());
+        }
+        if (fromBlock > toBlock) {
+            log.info("sync[4]: block range is empty.");
+            return IndexingResult.empty(fromBlock, toBlock, currentLast, "Block range is empty");
+        }
+        SyncAccumulator accumulator = new SyncAccumulator(currentLast);
+        return processRange(fromBlock, toBlock, accumulator);
+    }
+
+    public synchronized IndexingResult syncFromLast() {
+        log.info("syncFromLast[1]: started.");
+        SyncAccumulator accumulator = new SyncAccumulator(-1L);
+        try {
+            accumulator = new SyncAccumulator(stateStore.lastProcessedBlock(-1L));
+            long chainHead = withRetry("eth_blockNumber", () -> rpcClient.getBlockNumber());
+            if (chainHead < 0) {
+                throw new RpcException("Latest block number cannot be negative: " + chainHead);
+            }
+            if (accumulator.lastProcessedBlock >= 0) {
+                Optional<Block> storedTip =
+                        blockProvider.findOneBy("blockNumber", accumulator.lastProcessedBlock);
+                if (storedTip.isPresent()) {
+                    Optional<JsonNode> canonicalTip =
+                            fetchBlock(accumulator.lastProcessedBlock, false);
+                    String canonicalHash = canonicalTip
+                            .map(node -> mapper.mapBlock(node).getBlockHash()).orElse(null);
+                    if (!Objects.equals(storedTip.get().getBlockHash(), canonicalHash)) {
+                        long fork = rollbackToFork(accumulator.lastProcessedBlock, accumulator);
+                        accumulator.lastProcessedBlock = fork;
+                        saveState(fork, IndexerState.SYNCING);
+                    }
+                }
+            }
+            long start = accumulator.lastProcessedBlock >= 0
+                    ? accumulator.lastProcessedBlock + 1 : config.getStartBlock();
+            if (start > chainHead) {
+                saveState(accumulator.lastProcessedBlock, IndexerState.SYNCING);
+                log.info("syncFromLast[2]: no new blocks. start=" + start + ", chainHead=" + chainHead);
+                return result(true, start, chainHead, accumulator, "No new blocks to sync");
+            }
+            return processRange(start, chainHead, accumulator);
+        } catch (RuntimeException ex) {
+            if (isStopRequested()) {
+                log.info("syncFromLast[3]: stopped: " + ex.getMessage());
+                long from = accumulator.lastProcessedBlock >= 0
+                        ? accumulator.lastProcessedBlock + 1 : config.getStartBlock();
+                return result(false, from, -1L, accumulator, "Indexing stopped");
+            }
+            log.error("syncFromLast[4]: error - " + ex.getMessage());
+            markError(accumulator.lastProcessedBlock);
+            long from = accumulator.lastProcessedBlock >= 0
+                    ? accumulator.lastProcessedBlock + 1 : config.getStartBlock();
+            return result(false, from, -1L, accumulator, "Sync failed: " + ex.getMessage());
+        }
+    }
+
+    public boolean start() {
+        synchronized (lifecycleLock) {
+            if (running) {
+                log.debug("start[1]: indexer is already running.");
+                return false;
+            }
+            running = true;
+            Thread thread = new Thread(this::runLoop, "blockchain-indexer");
+            thread.setDaemon(true);
+            worker = thread;
+            thread.start();
+            log.info("start[2]: indexer background thread started.");
+            return true;
+        }
+    }
+
+    public void stop() {
+        Thread thread;
+        synchronized (lifecycleLock) {
+            if (!running && worker == null) {
+                log.debug("stop[1]: indexer is not running.");
+                return;
+            }
+            running = false;
+            thread = worker;
+        }
+        if (thread != null && thread != Thread.currentThread()) {
+            thread.interrupt();
+            try {
+                thread.join(5000L);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            }
+            if (thread.isAlive()) {
+                log.warn("stop[2]: indexer thread did not finish within timeout.");
+            }
+        }
+        log.info("stop[3]: indexer stopped.");
+    }
+
+    public boolean isRunning() {
+        return running;
+    }
+
+    @Override
+    public void close() {
+        stop();
+        closeQuietly(stateStore);
+        closeQuietly(blockProvider);
+        closeQuietly(transactionProvider);
+        closeQuietly(logProvider);
+        closeQuietly(tokenTransferProvider);
+        closeQuietly(reorganizationProvider);
+    }
+
+    private void runLoop() {
+        try {
+            while (running) {
+                IndexingResult result = syncFromLast();
+                log.debug("runLoop[1]: scheduled sync finished: success=" + result.isSuccess()
+                        + ", blocks=" + result.getBlocksProcessed());
+                if (!running) {
+                    break;
+                }
+                try {
+                    Thread.sleep(Math.max(1L, config.getPollIntervalMillis()));
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        } finally {
+            running = false;
+            synchronized (lifecycleLock) {
+                if (worker == Thread.currentThread()) {
+                    worker = null;
+                }
+            }
+        }
+    }
+
+    private IndexingResult processRange(long fromBlock, long toBlock, SyncAccumulator accumulator) {
+        long next = fromBlock;
+        int reorgEvents = 0;
+        while (next <= toBlock) {
+            if (isStopRequested()) {
+                log.info("processRange[1]: indexing stopped before block " + next);
+                return result(false, fromBlock, toBlock, accumulator, "Indexing stopped");
+            }
+            long current = next;
+            try {
+                Optional<JsonNode> blockNode = fetchBlock(current, true);
+                if (!blockNode.isPresent()) {
+                    throw new RpcException("Block not found: " + current);
+                }
+                Block canonical = mapper.mapBlock(blockNode.get());
+                Optional<Block> storedAtHeight = blockProvider.findOneBy("blockNumber", current);
+                if (storedAtHeight.isPresent()
+                        && Objects.equals(storedAtHeight.get().getBlockHash(), canonical.getBlockHash())) {
+                    log.debug("processRange[2]: block already indexed: " + current);
+                    if (accumulator.lastProcessedBlock < current) {
+                        accumulator.lastProcessedBlock = current;
+                        saveState(accumulator.lastProcessedBlock, IndexerState.SYNCING);
+                    }
+                    next = current + 1;
+                    continue;
+                }
+                if (storedAtHeight.isPresent()) {
+                    if (++reorgEvents > MAX_REORGANIZATIONS_PER_SYNC) {
+                        throw new RpcException("Too many reorganizations during one sync");
+                    }
+                    long rollbackFrom = Math.max(current, accumulator.lastProcessedBlock);
+                    long fork = rollbackToFork(rollbackFrom, accumulator);
+                    accumulator.lastProcessedBlock = fork;
+                    saveState(fork, IndexerState.SYNCING);
+                    next = fork + 1;
+                    continue;
+                }
+                if (current > 0) {
+                    Optional<Block> previous = blockProvider.findOneBy("blockNumber", current - 1);
+                    if (previous.isPresent()
+                            && !Objects.equals(previous.get().getBlockHash(), canonical.getParentHash())) {
+                        if (++reorgEvents > MAX_REORGANIZATIONS_PER_SYNC) {
+                            throw new RpcException("Too many reorganizations during one sync");
+                        }
+                        long rollbackFrom = Math.max(current - 1, accumulator.lastProcessedBlock);
+                        long fork = rollbackToFork(rollbackFrom, accumulator);
+                        if (fork >= current - 1) {
+                            throw new RpcException("Cannot resolve reorganization at block " + current);
+                        }
+                        accumulator.lastProcessedBlock = fork;
+                        saveState(fork, IndexerState.SYNCING);
+                        next = fork + 1;
+                        continue;
+                    }
+                }
+                processBlock(current, blockNode.get(), accumulator);
+                accumulator.lastProcessedBlock = Math.max(accumulator.lastProcessedBlock, current);
+                saveState(accumulator.lastProcessedBlock, IndexerState.SYNCING);
+                next = current + 1;
+            } catch (RuntimeException ex) {
+                if (isStopRequested()) {
+                    log.info("processRange[3]: interrupted at block " + current);
+                    return result(false, fromBlock, toBlock, accumulator, "Indexing stopped");
+                }
+                log.error("processRange[4]: error at block " + current + ": " + ex.getMessage());
+                markError(accumulator.lastProcessedBlock);
+                return result(false, fromBlock, toBlock, accumulator,
+                        "Indexing failed at block " + current + ": " + ex.getMessage());
+            }
+        }
+        saveState(accumulator.lastProcessedBlock, IndexerState.SYNCING);
+        return result(true, fromBlock, toBlock, accumulator, "Sync completed");
+    }
+
+    private void processBlock(long blockNumber, JsonNode blockNode, SyncAccumulator accumulator) {
+        Block block = mapper.mapBlock(blockNode);
+        List<Transaction> transactions = mapper.mapTransactions(blockNode);
+        List<JsonNode> logs = new ArrayList<>();
+
+        if (config.isReceiptsEnabled()) {
+            for (Transaction transaction : transactions) {
+                transaction.setBlockNumber(blockNumber);
+                if (transaction.getTimestamp() == null) {
+                    transaction.setTimestamp(block.getTimestamp());
+                }
+                String txHash = transaction.getTxHash();
+                Optional<JsonNode> receipt = withRetry("eth_getTransactionReceipt(" + txHash + ")",
+                        () -> rpcClient.getTransactionReceipt(txHash));
+                if (receipt.isPresent()) {
+                    mapper.applyReceipt(transaction, receipt.get());
+                    JsonNode receiptLogs = receipt.get().get("logs");
+                    if (receiptLogs != null && receiptLogs.isArray()) {
+                        receiptLogs.forEach(logs::add);
+                    }
+                }
+            }
+        } else {
+            List<JsonNode> rpcLogs = withRetry("eth_getLogs(" + blockNumber + ")",
+                    () -> rpcClient.getLogs(blockNumber, blockNumber, null));
+            logs.addAll(rpcLogs);
+            for (Transaction transaction : transactions) {
+                transaction.setBlockNumber(blockNumber);
+                if (transaction.getTimestamp() == null) {
+                    transaction.setTimestamp(block.getTimestamp());
+                }
+            }
+        }
+
+        Set<String> newTxHashes = new HashSet<>();
+        for (Transaction transaction : transactions) {
+            if (transaction.getTxHash() != null) {
+                newTxHashes.add(transaction.getTxHash());
+            }
+        }
+        for (Transaction existing : transactionProvider.findBy("blockNumber", blockNumber)) {
+            if (existing.getTxHash() == null || !newTxHashes.contains(existing.getTxHash())) {
+                deleteLogsAndTransfers(existing.getTxHash());
+                transactionProvider.deleteRecord(existing);
+            }
+        }
+
+        for (Transaction transaction : transactions) {
+            deleteLogsAndTransfers(transaction.getTxHash());
+            saveOrUpdateTransaction(transaction);
+            accumulator.transactionsSaved++;
+        }
+        for (LogEvent event : mapper.mapLogs(logs)) {
+            logProvider.saveRecord(event);
+            accumulator.logsSaved++;
+        }
+        for (TokenTransfer transfer : mapper.mapTokenTransfers(logs)) {
+            transfer.setTokenId(null);
+            tokenTransferProvider.saveRecord(transfer);
+            accumulator.tokenTransfersSaved++;
+        }
+        saveOrUpdateBlock(block);
+        accumulator.blocksProcessed++;
+        log.debug("processBlock[1]: block " + blockNumber + " processed: txs=" + transactions.size()
+                + ", logs=" + logs.size());
+    }
+
+    private long rollbackToFork(long startHeight, SyncAccumulator accumulator) {
+        log.info("rollbackToFork[1]: checking chain from height " + startHeight);
+        List<OrphanBlock> orphans = new ArrayList<>();
+        long height = startHeight;
+        while (true) {
+            if (height < 0) {
+                processOrphans(orphans, accumulator);
+                return -1L;
+            }
+            Optional<Block> stored = blockProvider.findOneBy("blockNumber", height);
+            if (!stored.isPresent()) {
+                processOrphans(orphans, accumulator);
+                return height;
+            }
+            Optional<JsonNode> canonicalNode = fetchBlock(height, false);
+            String canonicalHash = canonicalNode
+                    .map(node -> mapper.mapBlock(node).getBlockHash()).orElse(null);
+            if (canonicalHash != null && canonicalHash.equals(stored.get().getBlockHash())) {
+                processOrphans(orphans, accumulator);
+                return height;
+            }
+            orphans.add(new OrphanBlock(stored.get(), canonicalHash));
+            height--;
+        }
+    }
+
+    private void processOrphans(List<OrphanBlock> orphans, SyncAccumulator accumulator) {
+        orphans.sort(Comparator.comparing(orphan -> orphan.block.getBlockNumber()));
+        for (OrphanBlock orphan : orphans) {
+            Long blockNumber = orphan.block.getBlockNumber();
+            for (Transaction transaction : transactionProvider.findBy("blockNumber", blockNumber)) {
+                deleteLogsAndTransfers(transaction.getTxHash());
+                transactionProvider.deleteRecord(transaction);
+            }
+            blockProvider.deleteRecord(orphan.block);
+            String newHash = orphan.canonicalHash == null ? "" : orphan.canonicalHash;
+            reorganizationProvider.saveRecord(new Reorganization(blockNumber,
+                    orphan.block.getBlockHash(), newHash));
+            accumulator.blocksRolledBack++;
+            accumulator.reorganizationsDetected++;
+            log.info("processOrphans[1]: orphan block rolled back: number=" + blockNumber
+                    + ", oldHash=" + orphan.block.getBlockHash() + ", newHash=" + newHash);
+        }
+    }
+
+    private void deleteLogsAndTransfers(String txHash) {
+        if (txHash == null) {
+            return;
+        }
+        for (LogEvent event : logProvider.findBy("txHash", txHash)) {
+            logProvider.deleteRecord(event);
+        }
+        for (TokenTransfer transfer : tokenTransferProvider.findBy("txHash", txHash)) {
+            tokenTransferProvider.deleteRecord(transfer);
+        }
+    }
+
+    private void saveOrUpdateTransaction(Transaction transaction) {
+        Optional<Transaction> existing =
+                transactionProvider.findOneBy("txHash", transaction.getTxHash());
+        if (existing.isPresent()) {
+            transaction.setId(existing.get().getId());
+            transaction.setCreatedDate(existing.get().getCreatedDate());
+        }
+        transactionProvider.saveRecord(transaction);
+    }
+
+    private void saveOrUpdateBlock(Block block) {
+        Optional<Block> existing = blockProvider.findOneBy("blockNumber", block.getBlockNumber());
+        if (existing.isPresent()) {
+            block.setId(existing.get().getId());
+            block.setCreatedDate(existing.get().getCreatedDate());
+        }
+        blockProvider.saveRecord(block);
+    }
+
+    private Optional<JsonNode> fetchBlock(long blockNumber, boolean fullTransactions) {
+        return withRetry("eth_getBlockByNumber(" + blockNumber + ")",
+                () -> rpcClient.getBlockByNumber(blockNumber, fullTransactions));
+    }
+
+    private <R> R withRetry(String action, Supplier<R> operation) {
+        int maxAttempts = Math.max(1, config.getRetryMaxAttempts());
+        long baseDelay = Math.max(0L, config.getRetryDelayMillis());
+        RuntimeException last = null;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+                return operation.get();
+            } catch (RuntimeException ex) {
+                last = ex;
+                if (Thread.currentThread().isInterrupted() || attempt >= maxAttempts) {
+                    break;
+                }
+                long pause = baseDelay * (1L << Math.min(attempt - 1, 10));
+                log.warn("withRetry[1]: " + action + " attempt " + attempt + "/" + maxAttempts
+                        + " failed: " + ex.getMessage() + ", retry in " + pause + " ms");
+                try {
+                    Thread.sleep(pause);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new RpcException(action + " was interrupted", interrupted);
+                }
+            }
+        }
+        if (last == null) {
+            throw new RpcException(action + " failed");
+        }
+        throw last;
+    }
+
+    private void saveState(long lastProcessedBlock, IndexerState state) {
+        stateStore.save(lastProcessedBlock, state);
+    }
+
+    private void markError(long lastProcessedBlock) {
+        try {
+            stateStore.save(lastProcessedBlock, IndexerState.ERROR);
+        } catch (RuntimeException ex) {
+            log.error("markError[1]: cannot save error state: " + ex.getMessage());
+        }
+    }
+
+    private IndexingResult result(boolean success, long fromBlock, long toBlock,
+                                  SyncAccumulator accumulator, String message) {
+        return new IndexingResult(success, message, fromBlock, toBlock,
+                accumulator.lastProcessedBlock, accumulator.blocksProcessed,
+                accumulator.transactionsSaved, accumulator.logsSaved,
+                accumulator.tokenTransfersSaved, accumulator.blocksRolledBack,
+                accumulator.reorganizationsDetected);
+    }
+
+    private boolean isStopRequested() {
+        Thread current = Thread.currentThread();
+        return current.isInterrupted() || (current == worker && !running);
+    }
+
+    private static <V> V require(String name, V value) {
+        if (value == null) {
+            log.error("require[1]: error - " + name + " cannot be null.");
+            throw new IllegalArgumentException(name + " cannot be null");
+        }
+        return value;
+    }
+
+    private void closeQuietly(AutoCloseable closeable) {
+        try {
+            closeable.close();
+        } catch (Exception ex) {
+            log.error("closeQuietly[1]: error - " + ex.getMessage());
+        }
+    }
+
+    private static class SyncAccumulator {
+        private long lastProcessedBlock;
+        private int blocksProcessed;
+        private int transactionsSaved;
+        private int logsSaved;
+        private int tokenTransfersSaved;
+        private int blocksRolledBack;
+        private int reorganizationsDetected;
+
+        private SyncAccumulator(long lastProcessedBlock) {
+            this.lastProcessedBlock = lastProcessedBlock;
+        }
+    }
+
+    private static class OrphanBlock {
+        private final Block block;
+        private final String canonicalHash;
+
+        private OrphanBlock(Block block, String canonicalHash) {
+            this.block = block;
+            this.canonicalHash = canonicalHash;
+        }
+    }
+}
