@@ -8,6 +8,7 @@ import ru.sfedu.blockchain.config.ConfigException;
 import ru.sfedu.blockchain.eth.EthereumConfig;
 
 import java.io.File;
+import java.math.BigDecimal;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -31,6 +32,10 @@ public class EthereumConfigTest {
         System.clearProperty(Constants.ETH_RETRY_MAX_ATTEMPTS_PROPERTY);
         System.clearProperty(Constants.ETH_RETRY_DELAY_MILLIS_PROPERTY);
         System.clearProperty(Constants.ETH_POLL_INTERVAL_MILLIS_PROPERTY);
+        System.clearProperty(Constants.ETH_ANOMALY_SUSPICIOUS_VOLUME_THRESHOLD_PROPERTY);
+        System.clearProperty(Constants.ETH_ANOMALY_HIGH_FREQUENCY_THRESHOLD_PROPERTY);
+        System.clearProperty(Constants.ETH_ANOMALY_HIGH_FREQUENCY_WINDOW_SECONDS_PROPERTY);
+        System.clearProperty(Constants.ETH_ANOMALY_MIXER_ADDRESSES_PROPERTY);
     }
 
     private File configFile(String... lines) throws IOException {
@@ -52,6 +57,13 @@ public class EthereumConfigTest {
         assertEquals(Constants.DEFAULT_ETH_RETRY_MAX_ATTEMPTS, config.getRetryMaxAttempts());
         assertEquals(Constants.DEFAULT_ETH_RETRY_DELAY_MILLIS, config.getRetryDelayMillis());
         assertEquals(Constants.DEFAULT_ETH_POLL_INTERVAL_MILLIS, config.getPollIntervalMillis());
+        assertEquals(0, new BigDecimal(Constants.DEFAULT_ETH_ANOMALY_SUSPICIOUS_VOLUME_THRESHOLD)
+                .compareTo(config.getAnomalySuspiciousVolumeThreshold()));
+        assertEquals(Constants.DEFAULT_ETH_ANOMALY_HIGH_FREQUENCY_THRESHOLD,
+                config.getAnomalyHighFrequencyThreshold());
+        assertEquals(Constants.DEFAULT_ETH_ANOMALY_HIGH_FREQUENCY_WINDOW_SECONDS,
+                config.getAnomalyHighFrequencyWindowSeconds());
+        assertEquals(0, config.getAnomalyMixerAddresses().size());
         System.out.println("Конфигурация Ethereum по умолчанию: " + config);
     }
 
@@ -66,7 +78,11 @@ public class EthereumConfigTest {
                 "settings.eth.receipts.enabled=false",
                 "settings.eth.retry.max.attempts=5",
                 "settings.eth.retry.delay.millis=150",
-                "settings.eth.poll.interval.millis=2500");
+                "settings.eth.poll.interval.millis=2500",
+                "settings.eth.anomaly.suspicious.volume.threshold=123.45",
+                "settings.eth.anomaly.high.frequency.threshold=4",
+                "settings.eth.anomaly.high.frequency.window.seconds=120",
+                "settings.eth.anomaly.mixer.addresses=0x1111111111111111111111111111111111111111,0x2222222222222222222222222222222222222222");
 
         EthereumConfig config = EthereumConfig.load(file.getAbsolutePath());
 
@@ -79,6 +95,12 @@ public class EthereumConfigTest {
         assertEquals(5, config.getRetryMaxAttempts());
         assertEquals(150L, config.getRetryDelayMillis());
         assertEquals(2500L, config.getPollIntervalMillis());
+        assertEquals(0, new BigDecimal("123.45").compareTo(config.getAnomalySuspiciousVolumeThreshold()));
+        assertEquals(4, config.getAnomalyHighFrequencyThreshold());
+        assertEquals(120L, config.getAnomalyHighFrequencyWindowSeconds());
+        assertEquals(2, config.getAnomalyMixerAddresses().size());
+        assertEquals("0x1111111111111111111111111111111111111111",
+                config.getAnomalyMixerAddresses().get(0));
     }
 
     @Test
@@ -92,6 +114,11 @@ public class EthereumConfigTest {
         System.setProperty(Constants.ETH_RETRY_MAX_ATTEMPTS_PROPERTY, "4");
         System.setProperty(Constants.ETH_RETRY_DELAY_MILLIS_PROPERTY, "25");
         System.setProperty(Constants.ETH_POLL_INTERVAL_MILLIS_PROPERTY, "1000");
+        System.setProperty(Constants.ETH_ANOMALY_SUSPICIOUS_VOLUME_THRESHOLD_PROPERTY, "500");
+        System.setProperty(Constants.ETH_ANOMALY_HIGH_FREQUENCY_THRESHOLD_PROPERTY, "7");
+        System.setProperty(Constants.ETH_ANOMALY_HIGH_FREQUENCY_WINDOW_SECONDS_PROPERTY, "90");
+        System.setProperty(Constants.ETH_ANOMALY_MIXER_ADDRESSES_PROPERTY,
+                "0x3333333333333333333333333333333333333333");
 
         EthereumConfig config = EthereumConfig.load();
 
@@ -104,6 +131,12 @@ public class EthereumConfigTest {
         assertEquals(4, config.getRetryMaxAttempts());
         assertEquals(25L, config.getRetryDelayMillis());
         assertEquals(1000L, config.getPollIntervalMillis());
+        assertEquals(0, new BigDecimal("500").compareTo(config.getAnomalySuspiciousVolumeThreshold()));
+        assertEquals(7, config.getAnomalyHighFrequencyThreshold());
+        assertEquals(90L, config.getAnomalyHighFrequencyWindowSeconds());
+        assertEquals(1, config.getAnomalyMixerAddresses().size());
+        assertEquals("0x3333333333333333333333333333333333333333",
+                config.getAnomalyMixerAddresses().get(0));
     }
 
     @Test(expected = IllegalArgumentException.class)
@@ -186,5 +219,53 @@ public class EthereumConfigTest {
     public void testZeroPollInterval() throws IOException {
         File file = configFile("settings.eth.poll.interval.millis=0");
         EthereumConfig.load(file.getAbsolutePath());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testNonNumericAnomalyVolume() throws IOException {
+        File file = configFile("settings.eth.anomaly.suspicious.volume.threshold=ethereum");
+        EthereumConfig.load(file.getAbsolutePath());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testNegativeAnomalyVolume() throws IOException {
+        File file = configFile("settings.eth.anomaly.suspicious.volume.threshold=-1");
+        EthereumConfig.load(file.getAbsolutePath());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testZeroAnomalyFrequencyThreshold() throws IOException {
+        File file = configFile("settings.eth.anomaly.high.frequency.threshold=0");
+        EthereumConfig.load(file.getAbsolutePath());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testZeroAnomalyFrequencyWindow() throws IOException {
+        File file = configFile("settings.eth.anomaly.high.frequency.window.seconds=0");
+        EthereumConfig.load(file.getAbsolutePath());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testInvalidAnomalyMixerAddress() throws IOException {
+        File file = configFile("settings.eth.anomaly.mixer.addresses=0xnot-an-address");
+        EthereumConfig.load(file.getAbsolutePath());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testNullAnomalyVolumeSetter() {
+        EthereumConfig config = new EthereumConfig();
+        config.setAnomalySuspiciousVolumeThreshold(null);
+    }
+
+    @Test
+    public void testAnomalyMixerListIsDefensiveCopy() {
+        EthereumConfig config = new EthereumConfig();
+        java.util.List<String> mixers = new java.util.ArrayList<>();
+        mixers.add("0x1111111111111111111111111111111111111111");
+        config.setAnomalyMixerAddresses(mixers);
+        mixers.clear();
+        config.setAnomalyMixerAddresses(null);
+
+        assertEquals(0, config.getAnomalyMixerAddresses().size());
     }
 }
