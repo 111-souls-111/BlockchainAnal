@@ -24,6 +24,7 @@ import ru.sfedu.blockchain.service.BlockchainService;
 import ru.sfedu.blockchain.service.IBlockchainService;
 import ru.sfedu.blockchain.service.TimeRange;
 import ru.sfedu.blockchain.util.JsonConverter;
+import ru.sfedu.blockchain.util.LoggingConfigurator;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
@@ -83,6 +84,8 @@ public class App {
             return EXIT_USAGE;
         }
 
+        LoggingConfigurator.LoggingScope loggingScope = arguments.flag("verbose")
+                ? LoggingConfigurator.enableConsoleDebug() : null;
         try {
             if (arguments.flag("help")
                     || arguments.optional("command")
@@ -144,6 +147,9 @@ public class App {
             return EXIT_FAILURE;
         } finally {
             closeOwnedService();
+            if (loggingScope != null) {
+                loggingScope.close();
+            }
         }
     }
 
@@ -747,6 +753,7 @@ public class App {
                 + "  --top <n>          Limit for top addresses\n"
                 + "  --hash <hash>      Block or transaction hash\n"
                 + "  --contract <addr>  Contract address\n"
+                + "  --verbose, -v      Show DEBUG messages in console (also written to logs/app.log)\n"
                 + "  --help, --version  Show help or version");
     }
 }
