@@ -48,17 +48,27 @@ public class BlockchainClient {
         return "Block data for: " + hash;
     }
 
-    public List<String> uploadFile(String fileName) throws MyException {
+    public OperationResult<List<String>> uploadFile(String fileName) {
         log.info("uploadFile[1]: uploading file " + fileName);
-        List<String> content = fileService.uploadFile(fileName);
-        log.info("uploadFile[2]: file uploaded. lines=" + content.size());
-        return content;
+        try {
+            List<String> content = fileService.uploadFile(fileName);
+            log.info("uploadFile[2]: file uploaded. lines=" + content.size());
+            return OperationResult.success(content);
+        } catch (MyException | RuntimeException ex) {
+            log.error("uploadFile[3]: file upload failed: " + ex.getMessage());
+            return OperationResult.error(ex.getMessage());
+        }
     }
 
-    public int countRecords(String fileName) throws MyException {
+    public OperationResult<Integer> countRecords(String fileName) {
         log.info("countRecords[1]: counting records in " + fileName);
-        int records = fileService.countRecords(fileName);
-        log.info("countRecords[2]: records=" + records + ", file=" + fileName);
-        return records;
+        try {
+            int records = fileService.countRecords(fileName);
+            log.info("countRecords[2]: records=" + records + ", file=" + fileName);
+            return OperationResult.success(records);
+        } catch (MyException | RuntimeException ex) {
+            log.error("countRecords[3]: counting failed: " + ex.getMessage());
+            return OperationResult.error(ex.getMessage());
+        }
     }
 }
