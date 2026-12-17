@@ -2,7 +2,7 @@ package ru.sfedu.blockchain.beans;
 
 import ru.sfedu.blockchain.beans.enums.IndexerState;
 
-public class IndexerStatus {
+public class IndexerStatus extends BaseEntity {
 
     private Long lastProcessedBlock;
     private IndexerState status;

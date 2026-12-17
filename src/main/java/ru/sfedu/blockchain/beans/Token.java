@@ -1,6 +1,6 @@
 package ru.sfedu.blockchain.beans;
 
-public class Token {
+public class Token extends BaseEntity {
 
     private Long tokenId;
     private String contractAddress;

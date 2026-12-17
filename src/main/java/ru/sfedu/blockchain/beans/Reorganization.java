@@ -1,6 +1,6 @@
 package ru.sfedu.blockchain.beans;
 
-public class Reorganization {
+public class Reorganization extends BaseEntity {
 
     private Long blockNumber;
     private String oldHash;

@@ -3,7 +3,7 @@ package ru.sfedu.blockchain.beans;
 import ru.sfedu.blockchain.beans.enums.AnomalyType;
 import ru.sfedu.blockchain.beans.enums.EntityType;
 
-public class Anomaly {
+public class Anomaly extends BaseEntity {
 
     private EntityType entityType;
     private String entityId;
