@@ -1,33 +1,60 @@
 # BlockchainAnal
 
-Учебная Java-библиотека для анализа блокчейн-данных: модели предметной области,
-журналирование, конфигурация, файловые и реляционные источники данных,
-история изменений в MongoDB и набор модульных тестов.
+Учебная Java-библиотека и CLI-приложение для анализа блокчейн-данных Ethereum:
+модель предметной области, журналирование, конфигурация в трёх форматах,
+файловые и реляционные источники данных, история изменений в MongoDB,
+Ethereum JSON-RPC, индексатор блоков с обработкой реорганизаций, сервисный слой
+аналитики, детектор аномалий и исполняемый JAR с командной строкой.
 
 ## Возможности
 
-- **Модель предметной области** — блоки, транзакции, адреса, токены,
-  переводы токенов, события логов, аномалии, реорганизации, статус индексатора.
-  Все сущности имеют геттеры и сеттеры, `BaseEntity` задаёт общие `id` и `createdDate`.
-- **Журналирование** — log4j: консольный и файловый аппендеры, файл `logs/app.log`,
-  ограничение размера 500 КБ с двумя резервными копиями.
+- **Модель предметной области** — `Block`, `Transaction`, `Address`, `Token`,
+  `TokenTransfer`, `LogEvent`, `Anomaly`, `Reorganization`, `IndexerStatus`
+  наследуют `BaseEntity` (`id`, `createdDate`); `HistoryContent` хранится отдельно.
+  У сущностей есть геттеры и сеттеры, сеттеры валидируют значения.
+- **Журналирование** — log4j: консольный и файловый аппендеры (`logs/app.log`,
+  ротация 500 КБ, две резервные копии); `System.out` в основном коде не используется.
 - **Обобщённые операции** — поиск в коллекции с результатом `Optional`
-  и преобразование списка в `Map` через Stream API.
-- **Конфигурация** — три формата (`properties`, `yml`, `xml`) с одинаковым набором
-  параметров, путь к файлу передаётся через JVM-свойство.
-- **История изменений** — сохранение состояния объектов в MongoDB
-  с конвертацией в JSON и поиском по классу, автору и статусу.
-- **Файловые источники** — CRUD-интерфейс `IDataProvider` с реализациями для CSV и XML.
-- **Реляционные источники** — CRUD через JDBC для PostgreSQL и H2,
-  платформа выбирается в конфигурационном файле.
-- **Обработка ошибок** — собственное проверяемое исключение `MyException`,
-  валидация пути и содержимого файла.
-- **Интеграция с Ethereum** — JSON-RPC клиент к ноде (по умолчанию публичный
-  `publicnode`), чтение блоков, транзакций, чеков и логов, маппинг в сущности
-  и разбор ERC-20 `Transfer`-событий.
-- **Тесты** — 214 модульных тестов JUnit 4, включая работу с реальными
-  PostgreSQL и MongoDB (встроенные серверы, Docker не требуется);
-  интеграционный тест Ethereum включается флагом `-Dblockchain.eth.it=true`.
+  и преобразование списка в `Map` через Stream API (`DataOperations`).
+- **Конфигурация** — `properties`, `yml` и `xml` с одинаковым набором параметров;
+  путь задаётся JVM-свойством `-Dblockchain.config.path=...` (по умолчанию
+  `environment.properties` из classpath). Внешние параметры переопределяются
+  JVM-свойствами `blockchain.*`, значения по умолчанию заданы в `Constants`.
+- **Обработка ошибок** — публичные методы API возвращают `OperationResult`
+  (`SUCCESS` / `NOT_FOUND` / `ERROR`) или `Optional`, не возвращают `null`
+  и не завершают приложение при ошибке; исключения `MyException`,
+  `ConfigException`, `DataProviderException`, `HistoryException`, `RpcException`
+  используются внутри и преобразуются в результат.
+- **История изменений** — сохранение снимков объектов в MongoDB (`HistoryRecorder`,
+  `MongoHistoryRepository`), поиск по классу, автору, статусу и идентификатору.
+  При недоступной MongoDB CRUD-операция продолжает работу, ошибка логируется.
+- **Файловые источники** — `IDataProvider` с CRUD-реализациями CSV и XML
+  (`DataProviderFactory`), опциональная автоматическая запись истории.
+- **Реляционные источники** — универсальный `JdbcDataProvider` для PostgreSQL и H2,
+  выбор платформы настройкой `db.platform`, слой запросов `IQueryProvider`
+  (`findBy`, `findOneBy`, `findBetween`, `existsBy`, `count`, `max`) и индексы
+  по ключевым колонкам. Фабрика — `DatabaseProviderFactory`.
+- **Ethereum JSON-RPC** — клиент `EthereumRpcClient` на `java.net.http.HttpClient`
+  и Jackson (без web3j): `eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber`,
+  `eth_getBlockByHash`, `eth_getTransactionReceipt`, `eth_getLogs`; маппинг блоков,
+  транзакций, логов и ERC-20 `Transfer`-событий (`EthereumMapper`).
+- **Индексатор** — `IndexerService`: синхронизация диапазона и от последнего блока,
+  повторные попытки с backoff, чтение чеков/логов, идемпотентная запись,
+  обнаружение реорганизаций с откатом осиротевших блоков и записью `Reorganization`,
+  сохранение состояния в `IndexerStateStore`, фоновый режим `start`/`stop`.
+- **Сервисный слой** — `IBlockchainService` / `BlockchainService`: синхронизация,
+  управление индексатором, статус и скорость, блоки, транзакции, сводка и топ
+  адресов, токены, переводы, логи, аномалии, реорганизации.
+- **Детектор аномалий** — `AnomalyDetector`: подозрительный объём перевода
+  (`SUSPICIOUS_VOLUME`), высокая частота транзакций адреса за окно
+  (`HIGH_FREQUENCY`), взаимодействие с адресом-миксером (`MIXER_INTERACTION`);
+  идемпотентное сохранение результатов `detectAndSave()`.
+- **CLI** — исполняемый JAR (`ru.sfedu.blockchain.App`) с провайдерами
+  `csv`, `xml`, `db`, `eth`, `service`, командами CRUD и аналитики, режимом
+  `--follow`, кодами возврата 0/1/2. Подробности — в [readme.txt](readme.txt).
+- **Тесты** — 388 модульных тестов JUnit 4 (1 пропускается по флагу интеграционного
+  теста Ethereum): H2, встроенные PostgreSQL (zonky) и MongoDB
+  (`mongo-java-server`), заглушки RPC; Docker для тестов не требуется.
 
 ## Технологии
 
@@ -44,49 +71,63 @@
 | opencsv | 5.9 |
 
 Тестовые зависимости: `mongo-java-server` (встроенная MongoDB),
-`embedded-postgres` (встроенный PostgreSQL).
+`embedded-postgres` (встроенный PostgreSQL). Для сборки исполняемого JAR
+используется `maven-shade-plugin` с `Main-Class: ru.sfedu.blockchain.App`.
 
 ## Структура проекта
 
     src/main/java/ru/sfedu/blockchain/
-    ├── BlockchainClient.java        точка входа API
+    ├── App.java                     CLI-точка входа (исполняемый JAR)
+    ├── BlockchainClient.java        API загрузки файлов и поиска блока по хэшу
     ├── Constants.java               имена свойств и значения по умолчанию
     ├── DataOperations.java          generic-методы над коллекциями
+    ├── OperationResult.java         результат операции API
+    ├── anomaly/                     AnomalyDetector
     ├── beans/                       сущности предметной области и enum-типы
+    ├── cli/                         разбор аргументов, провайдеров и полей сущностей
     ├── config/                      чтение properties/yml/xml
-    ├── dataprovider/                CRUD для CSV и XML
-    ├── db/                          JDBC-провайдер, конфигурация БД, подключения
+    ├── dataprovider/                CRUD для CSV и XML, HistoryAwareDataProvider
+    ├── db/                          JDBC-провайдер, запросы, конфигурация и подключения
     ├── eth/                         JSON-RPC клиент, конфигурация и маппинг Ethereum
     ├── exception/                   MyException
     ├── history/                     репозиторий истории и HistoryRecorder
-    ├── service/                     FileService
+    ├── indexer/                     IndexerService, IndexerStateStore, IndexingResult
+    ├── service/                     BlockchainService, FileService и DTO сервиса
     └── util/                        JsonConverter
 
-## Сборка и тесты
+## Сборка, тесты и документация
 
     mvn clean test
     mvn clean package
+    mvn javadoc:javadoc
+
+После `mvn clean package` в `target/` создаётся исполняемый JAR
+`blockchainAnal-1.0-SNAPSHOT.jar` (и исходный `original-*.jar`).
+JavaDoc генерируется в `target/reports/apidocs/index.html`.
 
 Тесты автономны: MongoDB и PostgreSQL запускаются встроенно внутри тестового
-процесса, поэтому `mvn test` проходит без Docker и установленных серверов.
+процесса. Сетевой интеграционный тест Ethereum (`EthereumRpcIntegrationTest`)
+по умолчанию пропускается и включается флагом:
+
+    mvn test -Dblockchain.eth.it=true
 
 ## Конфигурация
 
-Параметры хранятся в `src/main/resources/environment.properties`
-(дублируются в `environment.yml` и `environment.xml`).
-Путь к файлу задаётся JVM-свойством:
+Параметры хранятся в `src/main/resources/environment.properties` и дублируются
+в `environment.yml` и `environment.xml`. Путь к файлу задаётся JVM-свойством:
 
     java -Dblockchain.config.path=/path/to/environment.properties ...
 
 Если свойство не задано, используется `environment.properties` из classpath.
+Любой параметр можно переопределить JVM-свойством с префиксом `blockchain.`.
 
-| Параметр JVM | Ключ в конфиге | По умолчанию |
+| Параметр JVM | Ключ в конфиге (`settings.*`) | По умолчанию |
 |---|---|---|
 | `blockchain.config.path` | — | `environment.properties` |
 | `blockchain.data.dir` | — | `data` |
 | `blockchain.mongo.uri` | `mongo.uri` | `mongodb://localhost:27017` |
 | `blockchain.db.platform` | `db.platform` | `postgres` |
-| `blockchain.db.url` | `db.url` | `jdbc:postgresql://localhost:5432/blockchain` |
+| `blockchain.db.url` | `db.url` | URL платформы (`jdbc:postgresql://localhost:5432/blockchain` / H2) |
 | `blockchain.db.user` | `db.user` | `blockchain` |
 | `blockchain.db.password` | `db.password` | `blockchain` |
 | `blockchain.eth.rpc.url` | `eth.rpc.url` | `https://ethereum-rpc.publicnode.com` |
@@ -94,6 +135,14 @@
 | `blockchain.eth.start.block` | `eth.start.block` | `19000000` |
 | `blockchain.eth.batch.size` | `eth.batch.size` | `10` |
 | `blockchain.eth.timeout.seconds` | `eth.timeout.seconds` | `20` |
+| `blockchain.eth.receipts.enabled` | `eth.receipts.enabled` | `true` |
+| `blockchain.eth.retry.max.attempts` | `eth.retry.max.attempts` | `3` |
+| `blockchain.eth.retry.delay.millis` | `eth.retry.delay.millis` | `500` |
+| `blockchain.eth.poll.interval.millis` | `eth.poll.interval.millis` | `5000` |
+| `blockchain.eth.anomaly.suspicious.volume.threshold` | `eth.anomaly.suspicious.volume.threshold` | `100000000000000000000` |
+| `blockchain.eth.anomaly.high.frequency.threshold` | `eth.anomaly.high.frequency.threshold` | `10` |
+| `blockchain.eth.anomaly.high.frequency.window.seconds` | `eth.anomaly.high.frequency.window.seconds` | `3600` |
+| `blockchain.eth.anomaly.mixer.addresses` | `eth.anomaly.mixer.addresses` | пусто (список через запятую) |
 
 Платформа БД переключается в конфиге:
 
@@ -116,25 +165,55 @@
 PostgreSQL доступен на `localhost:5432` (БД, пользователь и пароль — `blockchain`),
 MongoDB — на `localhost:27017`.
 
-## Примеры использования
+## CLI
 
-Проверка блока через API:
+Краткая справка и примеры команд находятся в [readme.txt](readme.txt).
+Основные вызовы:
+
+    java -jar target/blockchainAnal-1.0-SNAPSHOT.jar --help
+
+    java -Dblockchain.data.dir=data -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
+        --provider csv --command create --entity Block \
+        --args "blockNumber=1,blockHash=0x01,parentHash=0x00,timestamp=2026-01-01T10:00:00,txCount=2"
+
+    java -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
+        --provider service --command sync --from 19000000 --to 19000005
+
+    java -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
+        --provider service --command status
+
+    java -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
+        --provider eth --command block --number 19000000
+
+Коды возврата: `0` — успех, `1` — ошибка операции или запись не найдена,
+`2` — неверные аргументы командной строки.
+
+## Примеры использования API
+
+Поиск блока по хэшу через Ethereum RPC:
 
     BlockchainClient client = new BlockchainClient();
-    String block = client.validateAndFindBlock("0xabc123");
+    OperationResult<Block> result = client.findBlockByHash("0x...");
+    if (result.isSuccess()) {
+        Block block = result.getData().get();
+    }
 
 Файловый провайдер:
 
     IDataProvider<Block> csv = DataProviderFactory.create(ProviderType.CSV, Block.class);
     csv.initDataSource();
-    csv.saveRecord(new Block(1L, "0xhash"));
+    Block saved = csv.saveRecord(new Block(1L, "0xhash"));
+    Optional<Block> stored = csv.getRecordById(saved.getId());
+    csv.close();
 
-Провайдер БД:
+Провайдер БД со слоем запросов:
 
     DatabaseConfig config = DatabaseConfig.load();
-    IDataProvider<Block> db = DatabaseProviderFactory.create(config, Block.class);
-    db.initDataSource();
-    Optional<Block> stored = db.getRecordById(1L);
+    IQueryProvider<Block> blocks = DatabaseProviderFactory.createQuery(config, Block.class);
+    blocks.initDataSource();
+    List<Block> recent = blocks.findBy("blockNumber", 1L);
+    boolean exists = blocks.existsBy("blockHash", "0xhash");
+    blocks.close();
 
 Запись истории изменения объекта:
 
@@ -153,3 +232,22 @@ MongoDB — на `localhost:27017`.
     long latest = rpc.getBlockNumber();
     Block block = new EthereumMapper()
             .mapBlock(rpc.getBlockByNumber(latest, true).orElseThrow());
+
+Индексация и аналитика через сервисный слой:
+
+    EthereumConfig ethConfig = EthereumConfig.load();
+    try (IBlockchainService service = BlockchainService.create(ethConfig, DatabaseConfig.load())) {
+        OperationResult<IndexingResult> syncResult = service.sync(new BlockRange(19000000L, 19000010L));
+        OperationResult<Block> block = service.getBlock(19000000L);
+        OperationResult<AddressSummary> summary = service.getAddressSummary("0x...");
+        OperationResult<List<Anomaly>> anomalies = service.getAnomalies();
+        OperationResult<IndexerSpeed> speed = service.getIndexerSpeed(
+                new TimeRange(LocalDateTime.now().minusHours(1), LocalDateTime.now()));
+    }
+
+Детектор аномалий:
+
+    try (AnomalyDetector detector = AnomalyDetector.create(EthereumConfig.load(),
+            DatabaseConfig.load())) {
+        OperationResult<List<Anomaly>> detected = detector.detectAndSave();
+    }
