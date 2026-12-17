@@ -27,6 +27,10 @@ public class EthereumConfigTest {
         System.clearProperty(Constants.ETH_START_BLOCK_PROPERTY);
         System.clearProperty(Constants.ETH_BATCH_SIZE_PROPERTY);
         System.clearProperty(Constants.ETH_TIMEOUT_SECONDS_PROPERTY);
+        System.clearProperty(Constants.ETH_RECEIPTS_ENABLED_PROPERTY);
+        System.clearProperty(Constants.ETH_RETRY_MAX_ATTEMPTS_PROPERTY);
+        System.clearProperty(Constants.ETH_RETRY_DELAY_MILLIS_PROPERTY);
+        System.clearProperty(Constants.ETH_POLL_INTERVAL_MILLIS_PROPERTY);
     }
 
     private File configFile(String... lines) throws IOException {
@@ -44,6 +48,10 @@ public class EthereumConfigTest {
         assertEquals(Constants.DEFAULT_ETH_START_BLOCK, config.getStartBlock());
         assertEquals(Constants.DEFAULT_ETH_BATCH_SIZE, config.getBatchSize());
         assertEquals(Constants.DEFAULT_ETH_TIMEOUT_SECONDS, config.getTimeoutSeconds());
+        assertEquals(Constants.DEFAULT_ETH_RECEIPTS_ENABLED, config.isReceiptsEnabled());
+        assertEquals(Constants.DEFAULT_ETH_RETRY_MAX_ATTEMPTS, config.getRetryMaxAttempts());
+        assertEquals(Constants.DEFAULT_ETH_RETRY_DELAY_MILLIS, config.getRetryDelayMillis());
+        assertEquals(Constants.DEFAULT_ETH_POLL_INTERVAL_MILLIS, config.getPollIntervalMillis());
         System.out.println("Конфигурация Ethereum по умолчанию: " + config);
     }
 
@@ -54,7 +62,11 @@ public class EthereumConfigTest {
                 "settings.eth.chain.id=5",
                 "settings.eth.start.block=100",
                 "settings.eth.batch.size=25",
-                "settings.eth.timeout.seconds=7");
+                "settings.eth.timeout.seconds=7",
+                "settings.eth.receipts.enabled=false",
+                "settings.eth.retry.max.attempts=5",
+                "settings.eth.retry.delay.millis=150",
+                "settings.eth.poll.interval.millis=2500");
 
         EthereumConfig config = EthereumConfig.load(file.getAbsolutePath());
 
@@ -63,6 +75,10 @@ public class EthereumConfigTest {
         assertEquals(100, config.getStartBlock());
         assertEquals(25, config.getBatchSize());
         assertEquals(7, config.getTimeoutSeconds());
+        assertEquals(false, config.isReceiptsEnabled());
+        assertEquals(5, config.getRetryMaxAttempts());
+        assertEquals(150L, config.getRetryDelayMillis());
+        assertEquals(2500L, config.getPollIntervalMillis());
     }
 
     @Test
@@ -72,6 +88,10 @@ public class EthereumConfigTest {
         System.setProperty(Constants.ETH_START_BLOCK_PROPERTY, "42");
         System.setProperty(Constants.ETH_BATCH_SIZE_PROPERTY, "3");
         System.setProperty(Constants.ETH_TIMEOUT_SECONDS_PROPERTY, "9");
+        System.setProperty(Constants.ETH_RECEIPTS_ENABLED_PROPERTY, "false");
+        System.setProperty(Constants.ETH_RETRY_MAX_ATTEMPTS_PROPERTY, "4");
+        System.setProperty(Constants.ETH_RETRY_DELAY_MILLIS_PROPERTY, "25");
+        System.setProperty(Constants.ETH_POLL_INTERVAL_MILLIS_PROPERTY, "1000");
 
         EthereumConfig config = EthereumConfig.load();
 
@@ -80,6 +100,10 @@ public class EthereumConfigTest {
         assertEquals(42, config.getStartBlock());
         assertEquals(3, config.getBatchSize());
         assertEquals(9, config.getTimeoutSeconds());
+        assertEquals(false, config.isReceiptsEnabled());
+        assertEquals(4, config.getRetryMaxAttempts());
+        assertEquals(25L, config.getRetryDelayMillis());
+        assertEquals(1000L, config.getPollIntervalMillis());
     }
 
     @Test(expected = IllegalArgumentException.class)
@@ -138,5 +162,29 @@ public class EthereumConfigTest {
     public void testValidateNonPositiveChainId() {
         EthereumConfig config = new EthereumConfig("https://example.org", 0, 0, 10, 20);
         config.validate();
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testInvalidReceiptsBoolean() throws IOException {
+        File file = configFile("settings.eth.receipts.enabled=maybe");
+        EthereumConfig.load(file.getAbsolutePath());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testZeroRetryAttempts() throws IOException {
+        File file = configFile("settings.eth.retry.max.attempts=0");
+        EthereumConfig.load(file.getAbsolutePath());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testNegativeRetryDelay() throws IOException {
+        File file = configFile("settings.eth.retry.delay.millis=-1");
+        EthereumConfig.load(file.getAbsolutePath());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testZeroPollInterval() throws IOException {
+        File file = configFile("settings.eth.poll.interval.millis=0");
+        EthereumConfig.load(file.getAbsolutePath());
     }
 }

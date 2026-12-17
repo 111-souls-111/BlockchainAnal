@@ -206,7 +206,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
     }
 
     @Override
-    public List<T> findBy(String column, Object value) {
+    public synchronized List<T> findBy(String column, Object value) {
         String resolved = requireColumn(column);
         log.debug("findBy[1]: column=" + resolved + ", value=" + value);
         List<Object> params = new ArrayList<>();
@@ -218,7 +218,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
     }
 
     @Override
-    public Optional<T> findOneBy(String column, Object value) {
+    public synchronized Optional<T> findOneBy(String column, Object value) {
         String resolved = requireColumn(column);
         log.debug("findOneBy[1]: column=" + resolved + ", value=" + value);
         List<Object> params = new ArrayList<>();
@@ -232,7 +232,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
     }
 
     @Override
-    public List<T> findBetween(String column, Object fromInclusive, Object toInclusive) {
+    public synchronized List<T> findBetween(String column, Object fromInclusive, Object toInclusive) {
         String resolved = requireColumn(column);
         log.debug("findBetween[1]: column=" + resolved + ", from=" + fromInclusive
                 + ", to=" + toInclusive);
@@ -251,7 +251,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
     }
 
     @Override
-    public boolean existsBy(String column, Object value) {
+    public synchronized boolean existsBy(String column, Object value) {
         String resolved = requireColumn(column);
         log.debug("existsBy[1]: column=" + resolved + ", value=" + value);
         List<Object> params = new ArrayList<>();
@@ -264,7 +264,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
     }
 
     @Override
-    public long count() {
+    public synchronized long count() {
         log.debug("count[1]: counting all records in " + tableName);
         long total = queryCount("SELECT COUNT(*) FROM " + quote(tableName), new ArrayList<>());
         log.debug("count[2]: count = " + total);
@@ -272,7 +272,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
     }
 
     @Override
-    public long count(String column, Object value) {
+    public synchronized long count(String column, Object value) {
         String resolved = requireColumn(column);
         log.debug("count[3]: counting column=" + resolved + ", value=" + value);
         List<Object> params = new ArrayList<>();
@@ -284,7 +284,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
     }
 
     @Override
-    public Optional<Object> max(String column) {
+    public synchronized Optional<Object> max(String column) {
         String resolved = requireColumn(column);
         log.debug("max[1]: column=" + resolved);
         String sql = "SELECT MAX(" + quote(resolved) + ") FROM " + quote(tableName);

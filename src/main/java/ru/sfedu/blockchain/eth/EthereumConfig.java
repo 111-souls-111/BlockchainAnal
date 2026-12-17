@@ -17,17 +17,39 @@ public class EthereumConfig {
     private long startBlock;
     private int batchSize;
     private int timeoutSeconds;
+    private boolean receiptsEnabled;
+    private int retryMaxAttempts;
+    private long retryDelayMillis;
+    private long pollIntervalMillis;
 
     public EthereumConfig() {
+        this.receiptsEnabled = Constants.DEFAULT_ETH_RECEIPTS_ENABLED;
+        this.retryMaxAttempts = Constants.DEFAULT_ETH_RETRY_MAX_ATTEMPTS;
+        this.retryDelayMillis = Constants.DEFAULT_ETH_RETRY_DELAY_MILLIS;
+        this.pollIntervalMillis = Constants.DEFAULT_ETH_POLL_INTERVAL_MILLIS;
     }
 
     public EthereumConfig(String rpcUrl, long chainId, long startBlock,
                           int batchSize, int timeoutSeconds) {
+        this(rpcUrl, chainId, startBlock, batchSize, timeoutSeconds,
+                Constants.DEFAULT_ETH_RECEIPTS_ENABLED,
+                Constants.DEFAULT_ETH_RETRY_MAX_ATTEMPTS,
+                Constants.DEFAULT_ETH_RETRY_DELAY_MILLIS,
+                Constants.DEFAULT_ETH_POLL_INTERVAL_MILLIS);
+    }
+
+    public EthereumConfig(String rpcUrl, long chainId, long startBlock,
+                          int batchSize, int timeoutSeconds, boolean receiptsEnabled,
+                          int retryMaxAttempts, long retryDelayMillis, long pollIntervalMillis) {
         this.rpcUrl = rpcUrl;
         this.chainId = chainId;
         this.startBlock = startBlock;
         this.batchSize = batchSize;
         this.timeoutSeconds = timeoutSeconds;
+        this.receiptsEnabled = receiptsEnabled;
+        this.retryMaxAttempts = retryMaxAttempts;
+        this.retryDelayMillis = retryDelayMillis;
+        this.pollIntervalMillis = pollIntervalMillis;
     }
 
     public static EthereumConfig load() {
@@ -54,8 +76,21 @@ public class EthereumConfig {
                 environment.getSetting(Constants.ETH_BATCH_SIZE), Constants.DEFAULT_ETH_BATCH_SIZE);
         int timeoutSeconds = (int) number(Constants.ETH_TIMEOUT_SECONDS_PROPERTY,
                 environment.getSetting(Constants.ETH_TIMEOUT_SECONDS), Constants.DEFAULT_ETH_TIMEOUT_SECONDS);
+        boolean receiptsEnabled = bool(Constants.ETH_RECEIPTS_ENABLED_PROPERTY,
+                environment.getSetting(Constants.ETH_RECEIPTS_ENABLED),
+                Constants.DEFAULT_ETH_RECEIPTS_ENABLED);
+        int retryMaxAttempts = (int) number(Constants.ETH_RETRY_MAX_ATTEMPTS_PROPERTY,
+                environment.getSetting(Constants.ETH_RETRY_MAX_ATTEMPTS),
+                Constants.DEFAULT_ETH_RETRY_MAX_ATTEMPTS);
+        long retryDelayMillis = number(Constants.ETH_RETRY_DELAY_MILLIS_PROPERTY,
+                environment.getSetting(Constants.ETH_RETRY_DELAY_MILLIS),
+                Constants.DEFAULT_ETH_RETRY_DELAY_MILLIS);
+        long pollIntervalMillis = number(Constants.ETH_POLL_INTERVAL_MILLIS_PROPERTY,
+                environment.getSetting(Constants.ETH_POLL_INTERVAL_MILLIS),
+                Constants.DEFAULT_ETH_POLL_INTERVAL_MILLIS);
 
-        EthereumConfig config = new EthereumConfig(url, chainId, startBlock, batchSize, timeoutSeconds);
+        EthereumConfig config = new EthereumConfig(url, chainId, startBlock, batchSize,
+                timeoutSeconds, receiptsEnabled, retryMaxAttempts, retryDelayMillis, pollIntervalMillis);
         config.validate();
         log.debug("load[3]: loaded ethereum config: " + config);
         return config;
@@ -80,6 +115,18 @@ public class EthereumConfig {
             log.error("number[1]: error - " + property + " is not a number: " + value);
             throw new IllegalArgumentException("Parameter " + property + " must be a number: " + value, ex);
         }
+    }
+
+    private static boolean bool(String property, String configValue, boolean fallback) {
+        String value = text(property, configValue, String.valueOf(fallback));
+        if ("true".equalsIgnoreCase(value)) {
+            return true;
+        }
+        if ("false".equalsIgnoreCase(value)) {
+            return false;
+        }
+        log.error("bool[1]: error - " + property + " is not a boolean: " + value);
+        throw new IllegalArgumentException("Parameter " + property + " must be true or false: " + value);
     }
 
     public void validate() {
@@ -114,6 +161,18 @@ public class EthereumConfig {
         if (timeoutSeconds <= 0) {
             log.error("validate[7]: error - timeout must be positive.");
             throw new IllegalArgumentException("Timeout must be positive: " + timeoutSeconds);
+        }
+        if (retryMaxAttempts <= 0) {
+            log.error("validate[8]: error - retry max attempts must be positive.");
+            throw new IllegalArgumentException("Retry max attempts must be positive: " + retryMaxAttempts);
+        }
+        if (retryDelayMillis < 0) {
+            log.error("validate[9]: error - retry delay cannot be negative.");
+            throw new IllegalArgumentException("Retry delay cannot be negative: " + retryDelayMillis);
+        }
+        if (pollIntervalMillis <= 0) {
+            log.error("validate[10]: error - poll interval must be positive.");
+            throw new IllegalArgumentException("Poll interval must be positive: " + pollIntervalMillis);
         }
     }
 
@@ -157,10 +216,46 @@ public class EthereumConfig {
         this.timeoutSeconds = timeoutSeconds;
     }
 
+    public boolean isReceiptsEnabled() {
+        return receiptsEnabled;
+    }
+
+    public void setReceiptsEnabled(boolean receiptsEnabled) {
+        this.receiptsEnabled = receiptsEnabled;
+    }
+
+    public int getRetryMaxAttempts() {
+        return retryMaxAttempts;
+    }
+
+    public void setRetryMaxAttempts(int retryMaxAttempts) {
+        this.retryMaxAttempts = retryMaxAttempts;
+    }
+
+    public long getRetryDelayMillis() {
+        return retryDelayMillis;
+    }
+
+    public void setRetryDelayMillis(long retryDelayMillis) {
+        this.retryDelayMillis = retryDelayMillis;
+    }
+
+    public long getPollIntervalMillis() {
+        return pollIntervalMillis;
+    }
+
+    public void setPollIntervalMillis(long pollIntervalMillis) {
+        this.pollIntervalMillis = pollIntervalMillis;
+    }
+
     @Override
     public String toString() {
         return "EthereumConfig{rpcUrl='" + rpcUrl + "', chainId=" + chainId
                 + ", startBlock=" + startBlock + ", batchSize=" + batchSize
-                + ", timeoutSeconds=" + timeoutSeconds + '}';
+                + ", timeoutSeconds=" + timeoutSeconds
+                + ", receiptsEnabled=" + receiptsEnabled
+                + ", retryMaxAttempts=" + retryMaxAttempts
+                + ", retryDelayMillis=" + retryDelayMillis
+                + ", pollIntervalMillis=" + pollIntervalMillis + '}';
     }
 }

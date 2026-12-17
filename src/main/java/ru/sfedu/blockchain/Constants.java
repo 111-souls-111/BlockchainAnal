@@ -45,18 +45,30 @@ public final class Constants {
     public static final String ETH_START_BLOCK = "eth.start.block";
     public static final String ETH_BATCH_SIZE = "eth.batch.size";
     public static final String ETH_TIMEOUT_SECONDS = "eth.timeout.seconds";
+    public static final String ETH_RECEIPTS_ENABLED = "eth.receipts.enabled";
+    public static final String ETH_RETRY_MAX_ATTEMPTS = "eth.retry.max.attempts";
+    public static final String ETH_RETRY_DELAY_MILLIS = "eth.retry.delay.millis";
+    public static final String ETH_POLL_INTERVAL_MILLIS = "eth.poll.interval.millis";
 
     public static final String ETH_RPC_URL_PROPERTY = "blockchain.eth.rpc.url";
     public static final String ETH_CHAIN_ID_PROPERTY = "blockchain.eth.chain.id";
     public static final String ETH_START_BLOCK_PROPERTY = "blockchain.eth.start.block";
     public static final String ETH_BATCH_SIZE_PROPERTY = "blockchain.eth.batch.size";
     public static final String ETH_TIMEOUT_SECONDS_PROPERTY = "blockchain.eth.timeout.seconds";
+    public static final String ETH_RECEIPTS_ENABLED_PROPERTY = "blockchain.eth.receipts.enabled";
+    public static final String ETH_RETRY_MAX_ATTEMPTS_PROPERTY = "blockchain.eth.retry.max.attempts";
+    public static final String ETH_RETRY_DELAY_MILLIS_PROPERTY = "blockchain.eth.retry.delay.millis";
+    public static final String ETH_POLL_INTERVAL_MILLIS_PROPERTY = "blockchain.eth.poll.interval.millis";
 
     public static final String DEFAULT_ETH_RPC_URL = "https://ethereum-rpc.publicnode.com";
     public static final long DEFAULT_ETH_CHAIN_ID = 1L;
     public static final long DEFAULT_ETH_START_BLOCK = 19_000_000L;
     public static final int DEFAULT_ETH_BATCH_SIZE = 10;
     public static final int DEFAULT_ETH_TIMEOUT_SECONDS = 20;
+    public static final boolean DEFAULT_ETH_RECEIPTS_ENABLED = true;
+    public static final int DEFAULT_ETH_RETRY_MAX_ATTEMPTS = 3;
+    public static final long DEFAULT_ETH_RETRY_DELAY_MILLIS = 500L;
+    public static final long DEFAULT_ETH_POLL_INTERVAL_MILLIS = 5000L;
 
     private Constants() {
     }

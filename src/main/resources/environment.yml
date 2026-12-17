@@ -30,3 +30,7 @@ settings:
   eth.start.block: 19000000
   eth.batch.size: 10
   eth.timeout.seconds: 20
+  eth.receipts.enabled: true
+  eth.retry.max.attempts: 3
+  eth.retry.delay.millis: 500
+  eth.poll.interval.millis: 5000
