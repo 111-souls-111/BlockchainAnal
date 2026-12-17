@@ -34,5 +34,9 @@
         <setting name="eth.start.block">19000000</setting>
         <setting name="eth.batch.size">10</setting>
         <setting name="eth.timeout.seconds">20</setting>
+        <setting name="eth.receipts.enabled">true</setting>
+        <setting name="eth.retry.max.attempts">3</setting>
+        <setting name="eth.retry.delay.millis">500</setting>
+        <setting name="eth.poll.interval.millis">5000</setting>
     </settings>
 </environment>
