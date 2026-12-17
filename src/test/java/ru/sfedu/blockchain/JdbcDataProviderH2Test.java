@@ -15,6 +15,7 @@ import ru.sfedu.blockchain.db.JdbcDataProvider;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,6 +25,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class JdbcDataProviderH2Test extends TestBase {
 
@@ -68,6 +70,32 @@ public class JdbcDataProviderH2Test extends TestBase {
 
         assertEquals(Long.valueOf(1L), first.getId());
         assertEquals(Long.valueOf(2L), second.getId());
+    }
+
+    @Test
+    public void testExplicitIdIsPreserved() {
+        Block block = createBlock();
+        block.setId(50L);
+
+        provider.saveRecord(block);
+
+        assertEquals(Long.valueOf(50L), block.getId());
+        assertTrue(provider.getRecordById(50L).isPresent());
+    }
+
+    @Test
+    public void testPrimaryKeyRejectsDuplicateId() throws SQLException {
+        Block block = createBlock();
+        block.setId(7L);
+        provider.saveRecord(block);
+
+        try (Statement statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO \"block\" (\"id\") VALUES (7)");
+            fail("Duplicate id must be rejected by PRIMARY KEY");
+        } catch (SQLException expected) {
+            assertTrue(expected.getMessage().toLowerCase().contains("primary key")
+                    || expected.getMessage().toLowerCase().contains("unique"));
+        }
     }
 
     @Test
