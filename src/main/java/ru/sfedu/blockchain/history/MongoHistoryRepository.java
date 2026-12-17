@@ -1,5 +1,6 @@
 package ru.sfedu.blockchain.history;
 
+import com.mongodb.MongoException;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoCollection;
@@ -65,43 +66,53 @@ public class MongoHistoryRepository implements IHistoryRepository {
         if (content.getId() == null || content.getId().isBlank()) {
             content.setId(UUID.randomUUID().toString());
         }
-        collection.insertOne(toDocument(content));
-        log.debug("MongoHistoryRepository[7]: saved history content with id=" + content.getId());
-        return content;
+        try {
+            collection.insertOne(toDocument(content));
+            log.debug("MongoHistoryRepository[7]: saved history content with id=" + content.getId());
+            return content;
+        } catch (MongoException ex) {
+            log.error("MongoHistoryRepository[8]: error - cannot save history: " + ex.getMessage());
+            throw new HistoryException("Cannot save history content", ex);
+        }
     }
 
     @Override
     public Optional<HistoryContent> findById(String id) {
-        log.debug("MongoHistoryRepository[8]: finding by id=" + id);
+        log.debug("MongoHistoryRepository[9]: finding by id=" + id);
         if (id == null || id.isBlank()) {
-            log.error("MongoHistoryRepository[9]: error - id cannot be null or empty.");
+            log.error("MongoHistoryRepository[10]: error - id cannot be null or empty.");
             throw new IllegalArgumentException("Id cannot be null or empty");
         }
-        Document document = collection.find(eq(ID_FIELD, id)).first();
-        if (document == null) {
-            log.debug("MongoHistoryRepository[10]: history content not found.");
-            return Optional.empty();
+        try {
+            Document document = collection.find(eq(ID_FIELD, id)).first();
+            if (document == null) {
+                log.debug("MongoHistoryRepository[11]: history content not found.");
+                return Optional.empty();
+            }
+            return Optional.of(toEntity(document));
+        } catch (MongoException ex) {
+            log.error("MongoHistoryRepository[12]: error - cannot find history: " + ex.getMessage());
+            throw new HistoryException("Cannot find history content by id: " + id, ex);
         }
-        return Optional.of(toEntity(document));
     }
 
     @Override
     public List<HistoryContent> findByClassName(String className) {
-        log.debug("MongoHistoryRepository[11]: finding by className=" + className);
+        log.debug("MongoHistoryRepository[13]: finding by className=" + className);
         return findMany(eq("className", className));
     }
 
     @Override
     public List<HistoryContent> findByActor(String actor) {
-        log.debug("MongoHistoryRepository[12]: finding by actor=" + actor);
+        log.debug("MongoHistoryRepository[14]: finding by actor=" + actor);
         return findMany(eq("actor", actor));
     }
 
     @Override
     public List<HistoryContent> findByStatus(Status status) {
-        log.debug("MongoHistoryRepository[13]: finding by status=" + status);
+        log.debug("MongoHistoryRepository[15]: finding by status=" + status);
         if (status == null) {
-            log.error("MongoHistoryRepository[14]: error - status cannot be null.");
+            log.error("MongoHistoryRepository[16]: error - status cannot be null.");
             throw new IllegalArgumentException("Status cannot be null");
         }
         return findMany(eq("status", status.name()));
@@ -109,45 +120,69 @@ public class MongoHistoryRepository implements IHistoryRepository {
 
     @Override
     public List<HistoryContent> findAll() {
-        log.debug("MongoHistoryRepository[15]: finding all history records.");
-        List<HistoryContent> result = new ArrayList<>();
-        collection.find().into(new ArrayList<>()).forEach(document -> result.add(toEntity(document)));
-        log.debug("MongoHistoryRepository[16]: found records = " + result.size());
-        return result;
+        log.debug("MongoHistoryRepository[17]: finding all history records.");
+        try {
+            List<HistoryContent> result = new ArrayList<>();
+            collection.find().into(new ArrayList<>()).forEach(document -> result.add(toEntity(document)));
+            log.debug("MongoHistoryRepository[18]: found records = " + result.size());
+            return result;
+        } catch (MongoException ex) {
+            log.error("MongoHistoryRepository[19]: error - cannot find all history: " + ex.getMessage());
+            throw new HistoryException("Cannot find all history content", ex);
+        }
     }
 
     @Override
     public boolean deleteById(String id) {
-        log.debug("MongoHistoryRepository[17]: deleting by id=" + id);
+        log.debug("MongoHistoryRepository[20]: deleting by id=" + id);
         if (id == null || id.isBlank()) {
-            log.error("MongoHistoryRepository[18]: error - id cannot be null or empty.");
+            log.error("MongoHistoryRepository[21]: error - id cannot be null or empty.");
             throw new IllegalArgumentException("Id cannot be null or empty");
         }
-        DeleteResult result = collection.deleteOne(eq(ID_FIELD, id));
-        log.debug("MongoHistoryRepository[19]: deleted count = " + result.getDeletedCount());
-        return result.getDeletedCount() > 0;
+        try {
+            DeleteResult result = collection.deleteOne(eq(ID_FIELD, id));
+            log.debug("MongoHistoryRepository[22]: deleted count = " + result.getDeletedCount());
+            return result.getDeletedCount() > 0;
+        } catch (MongoException ex) {
+            log.error("MongoHistoryRepository[23]: error - cannot delete history: " + ex.getMessage());
+            throw new HistoryException("Cannot delete history content by id: " + id, ex);
+        }
     }
 
     @Override
     public long count() {
-        long count = collection.countDocuments();
-        log.debug("MongoHistoryRepository[20]: count = " + count);
-        return count;
+        try {
+            long count = collection.countDocuments();
+            log.debug("MongoHistoryRepository[24]: count = " + count);
+            return count;
+        } catch (MongoException ex) {
+            log.error("MongoHistoryRepository[25]: error - cannot count history: " + ex.getMessage());
+            throw new HistoryException("Cannot count history content", ex);
+        }
     }
 
     @Override
     public void close() {
         if (ownsClient) {
-            client.close();
-            log.debug("MongoHistoryRepository[21]: MongoClient closed.");
+            try {
+                client.close();
+                log.debug("MongoHistoryRepository[26]: MongoClient closed.");
+            } catch (MongoException ex) {
+                log.error("MongoHistoryRepository[27]: error - cannot close MongoClient: " + ex.getMessage());
+            }
         }
     }
 
     private List<HistoryContent> findMany(org.bson.conversions.Bson filter) {
-        List<HistoryContent> result = new ArrayList<>();
-        collection.find(filter).into(new ArrayList<>()).forEach(document -> result.add(toEntity(document)));
-        log.debug("MongoHistoryRepository[22]: found records = " + result.size());
-        return result;
+        try {
+            List<HistoryContent> result = new ArrayList<>();
+            collection.find(filter).into(new ArrayList<>()).forEach(document -> result.add(toEntity(document)));
+            log.debug("MongoHistoryRepository[28]: found records = " + result.size());
+            return result;
+        } catch (MongoException ex) {
+            log.error("MongoHistoryRepository[29]: error - cannot find history: " + ex.getMessage());
+            throw new HistoryException("Cannot find history content", ex);
+        }
     }
 
     private Document toDocument(HistoryContent content) {
