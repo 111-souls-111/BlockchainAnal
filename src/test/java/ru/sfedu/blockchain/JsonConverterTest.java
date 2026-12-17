@@ -3,6 +3,7 @@ package ru.sfedu.blockchain;
 import org.junit.Test;
 import ru.sfedu.blockchain.beans.Block;
 import ru.sfedu.blockchain.beans.Transaction;
+import ru.sfedu.blockchain.service.AddressSummary;
 import ru.sfedu.blockchain.util.JsonConversionException;
 import ru.sfedu.blockchain.util.JsonConverter;
 
@@ -14,6 +15,7 @@ import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class JsonConverterTest {
@@ -115,5 +117,40 @@ public class JsonConverterTest {
         assertNotNull(map.get("timestamp"));
         assertEquals(5, ((Number) map.get("txCount")).intValue());
         assertEquals("0xp", map.get("parentHash"));
+    }
+
+    @Test
+    public void testAddressSummaryOptionalFieldsPositive() {
+        AddressSummary summary = new AddressSummary(
+                "0x" + "a".repeat(40), 2, 1, 1,
+                new BigDecimal("10"), new BigDecimal("4"), new BigDecimal("-6"),
+                1, true,
+                LocalDateTime.of(2026, 1, 1, 10, 0),
+                LocalDateTime.of(2026, 1, 1, 11, 0));
+
+        Map<String, Object> map = JsonConverter.objectToMap(summary);
+        String json = JsonConverter.objectToJson(summary);
+
+        assertEquals("2026-01-01T10:00:00", map.get("firstSeen"));
+        assertEquals("2026-01-01T11:00:00", map.get("lastActive"));
+        assertTrue(json.contains("\"firstSeen\":\"2026-01-01T10:00:00\""));
+        assertTrue(json.contains("\"lastActive\":\"2026-01-01T11:00:00\""));
+    }
+
+    @Test
+    public void testAddressSummaryOptionalFieldsEmpty() {
+        AddressSummary summary = new AddressSummary(
+                "0x" + "b".repeat(40), 0, 0, 0,
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                0, false, null, null);
+
+        Map<String, Object> map = JsonConverter.objectToMap(summary);
+        String json = JsonConverter.objectToJson(summary);
+
+        assertTrue(map.containsKey("firstSeen"));
+        assertNull(map.get("firstSeen"));
+        assertNull(map.get("lastActive"));
+        assertTrue(json.contains("\"firstSeen\":null"));
+        assertTrue(json.contains("\"lastActive\":null"));
     }
 }

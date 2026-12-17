@@ -14,7 +14,7 @@ public final class CliArguments {
     private static final Set<String> KNOWN_OPTIONS = Set.of(
             "provider", "command", "entity", "id", "args", "arg", "field",
             "from", "to", "follow", "iterations", "address", "top", "limit",
-            "number", "hash", "contract", "help", "version");
+            "number", "hash", "contract", "help", "version", "verbose", "format");
 
     private final Map<String, List<String>> options;
     private final List<String> positionals;
@@ -84,11 +84,18 @@ public final class CliArguments {
         if ("h".equals(name)) {
             return "help";
         }
+        if ("v".equals(name)) {
+            return "verbose";
+        }
+        if ("f".equals(name)) {
+            return "format";
+        }
         return name;
     }
 
     private static boolean isFlag(String name) {
-        return "help".equals(name) || "version".equals(name) || "follow".equals(name);
+        return "help".equals(name) || "version".equals(name)
+                || "follow".equals(name) || "verbose".equals(name);
     }
 
     public boolean has(String name) {

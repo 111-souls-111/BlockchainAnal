@@ -9,6 +9,7 @@ import ru.sfedu.blockchain.cli.CliArguments;
 import ru.sfedu.blockchain.cli.CliEntities;
 import ru.sfedu.blockchain.cli.CliProvider;
 import ru.sfedu.blockchain.cli.CliUsageException;
+import ru.sfedu.blockchain.cli.OutputFormat;
 import ru.sfedu.blockchain.dataprovider.DataProviderFactory;
 import ru.sfedu.blockchain.dataprovider.IDataProvider;
 import ru.sfedu.blockchain.dataprovider.ProviderType;
@@ -24,6 +25,8 @@ import ru.sfedu.blockchain.service.BlockchainService;
 import ru.sfedu.blockchain.service.IBlockchainService;
 import ru.sfedu.blockchain.service.TimeRange;
 import ru.sfedu.blockchain.util.JsonConverter;
+import ru.sfedu.blockchain.util.LoggingConfigurator;
+import ru.sfedu.blockchain.util.TableFormatter;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
@@ -52,6 +55,7 @@ public class App {
 
     private IBlockchainService ownedService;
     private EthereumConfig loadedEthConfig;
+    private OutputFormat outputFormat = OutputFormat.TABLE;
 
     public App() {
         this(null, null, null, null);
@@ -77,12 +81,15 @@ public class App {
         CliArguments arguments;
         try {
             arguments = CliArguments.parse(rawArguments);
+            outputFormat = resolveOutputFormat(arguments);
         } catch (CliUsageException ex) {
             log.error("Argument error: " + ex.getMessage());
             log.info("Use --help to list available commands");
             return EXIT_USAGE;
         }
 
+        LoggingConfigurator.LoggingScope loggingScope = arguments.flag("verbose")
+                ? LoggingConfigurator.enableConsoleDebug() : null;
         try {
             if (arguments.flag("help")
                     || arguments.optional("command")
@@ -144,6 +151,9 @@ public class App {
             return EXIT_FAILURE;
         } finally {
             closeOwnedService();
+            if (loggingScope != null) {
+                loggingScope.close();
+            }
         }
     }
 
@@ -342,7 +352,6 @@ public class App {
             log.error("Block not found");
             return EXIT_FAILURE;
         }
-        log.info("Block JSON: " + node.get());
         Block block = mapper.mapBlock(node.get());
         printData("Block", block);
         return EXIT_SUCCESS;
@@ -355,7 +364,7 @@ public class App {
             log.error("Transaction receipt not found: " + hash);
             return EXIT_FAILURE;
         }
-        log.info("Receipt JSON: " + receipt.get());
+        printData("Receipt", receipt.get());
         return EXIT_SUCCESS;
     }
 
@@ -608,10 +617,22 @@ public class App {
             return;
         }
         try {
-            log.info(prefix + ": " + JsonConverter.objectToJson(data));
+            if (outputFormat == OutputFormat.JSON) {
+                log.info(prefix + ": " + JsonConverter.objectToJson(data));
+            } else {
+                log.info(prefix + ":\n" + TableFormatter.format(data));
+            }
         } catch (RuntimeException ex) {
+            log.error("Cannot format output: " + ex.getMessage());
             log.info(prefix + ": " + data);
         }
+    }
+
+    private OutputFormat resolveOutputFormat(CliArguments arguments) {
+        if (!arguments.has("format")) {
+            return OutputFormat.TABLE;
+        }
+        return OutputFormat.parse(arguments.require("format"));
     }
 
     private void printList(String prefix, List<?> values) {
@@ -747,6 +768,9 @@ public class App {
                 + "  --top <n>          Limit for top addresses\n"
                 + "  --hash <hash>      Block or transaction hash\n"
                 + "  --contract <addr>  Contract address\n"
+                + "  --format, -f <table|json>\n"
+                + "                     Output format (default: table)\n"
+                + "  --verbose, -v      Show DEBUG messages in console (also written to logs/app.log)\n"
                 + "  --help, --version  Show help or version");
     }
 }

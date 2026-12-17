@@ -1,25 +1,53 @@
 package ru.sfedu.blockchain.util;
 
+import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonSerializer;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.SerializerProvider;
+import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.type.CollectionType;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.apache.log4j.Logger;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 public final class JsonConverter {
 
     private static final Logger log = Logger.getLogger(JsonConverter.class);
 
-    private static final ObjectMapper MAPPER = new ObjectMapper()
-            .registerModule(new JavaTimeModule())
-            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+    private static final ObjectMapper MAPPER = createMapper();
 
     private JsonConverter() {
+    }
+
+    private static ObjectMapper createMapper() {
+        SimpleModule optionalModule = new SimpleModule("OptionalSupport");
+        optionalModule.addSerializer(new JsonSerializer<Optional>() {
+            @Override
+            public Class<Optional> handledType() {
+                return Optional.class;
+            }
+
+            @Override
+            public void serialize(Optional value, JsonGenerator generator,
+                                  SerializerProvider serializers) throws IOException {
+                if (value == null || !value.isPresent()) {
+                    generator.writeNull();
+                    return;
+                }
+                serializers.defaultSerializeValue(value.get(), generator);
+            }
+        });
+        return new ObjectMapper()
+                .registerModule(new JavaTimeModule())
+                .registerModule(optionalModule)
+                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     }
 
     public static Map<String, Object> objectToMap(Object object) {

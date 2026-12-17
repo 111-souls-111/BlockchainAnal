@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.apache.log4j.AppenderSkeleton;
+import org.apache.log4j.Logger;
+import org.apache.log4j.spi.LoggingEvent;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -48,7 +51,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 public class AppTest extends TestBase {
 
@@ -102,6 +107,90 @@ public class AppTest extends TestBase {
         assertEquals(App.EXIT_USAGE, app.run(new String[]{"--provider", "service", "--command", "unknown"}));
         assertEquals(App.EXIT_USAGE, app.run(new String[]{"--provider", "csv", "--command", "list", "--bad", "x"}));
         assertEquals(App.EXIT_USAGE, app.run(new String[]{"--provider", "csv", "--command", "list", "extra"}));
+    }
+
+    @Test
+    public void testOutputFormatTableByDefault() {
+        CapturingAppender appender = attachAppender();
+        try {
+            assertEquals(App.EXIT_SUCCESS, app.run(new String[]{
+                    "--provider", "service", "--command", "block", "--number", "5"}));
+
+            String data = appender.lastMessage("Data:");
+            assertNotNull(data);
+            assertTrue(data.contains("+---"));
+            assertTrue(data.contains("| blockNumber"));
+            assertTrue(data.contains("| 5 "));
+        } finally {
+            detachAppender(appender);
+        }
+    }
+
+    @Test
+    public void testOutputFormatJsonAndAlias() {
+        CapturingAppender appender = attachAppender();
+        try {
+            assertEquals(App.EXIT_SUCCESS, app.run(new String[]{
+                    "--provider", "service", "--command", "address", "--address", ADDR_A,
+                    "--format", "json"}));
+
+            String data = appender.lastMessage("Data:");
+            assertNotNull(data);
+            assertTrue(data.startsWith("Data: {"));
+            assertTrue(data.contains("\"firstSeen\":\"2026-01-01T10:00:00\""));
+            assertTrue(data.contains("\"lastActive\":\"2026-01-01T11:00:00\""));
+            assertFalse(data.contains("AddressSummary{"));
+
+            assertEquals(App.EXIT_SUCCESS, app.run(new String[]{
+                    "--provider", "service", "--command", "block", "--number", "5",
+                    "-f", "TABLE"}));
+            String table = appender.lastMessage("Data:");
+            assertNotNull(table);
+            assertTrue(table.contains("+---"));
+        } finally {
+            detachAppender(appender);
+        }
+    }
+
+    @Test
+    public void testOutputFormatInvalidNegative() {
+        assertEquals(App.EXIT_USAGE, app.run(new String[]{
+                "--provider", "service", "--command", "block", "--number", "5",
+                "--format", "yaml"}));
+        assertEquals(App.EXIT_USAGE, app.run(new String[]{"--format"}));
+        assertEquals(App.EXIT_USAGE, app.run(new String[]{
+                "--provider", "service", "--command", "block", "--number", "5",
+                "-f"}));
+    }
+
+    @Test
+    public void testEthReceiptFormattedAsTable() {
+        rpc.putReceipt(HASH_TX, JSON.createObjectNode().put("transactionHash", HASH_TX)
+                .put("status", "0x1"));
+        CapturingAppender appender = attachAppender();
+        try {
+            assertEquals(App.EXIT_SUCCESS, app.run(new String[]{
+                    "--provider", "eth", "--command", "tx", "--hash", HASH_TX,
+                    "--format", "table"}));
+
+            String receipt = appender.lastMessage("Receipt:");
+            assertNotNull(receipt);
+            assertTrue(receipt.contains("| transactionHash"));
+            assertTrue(receipt.contains(HASH_TX));
+            assertTrue(receipt.contains("status"));
+        } finally {
+            detachAppender(appender);
+        }
+    }
+
+    private static CapturingAppender attachAppender() {
+        CapturingAppender appender = new CapturingAppender();
+        Logger.getLogger(App.class).addAppender(appender);
+        return appender;
+    }
+
+    private static void detachAppender(CapturingAppender appender) {
+        Logger.getLogger(App.class).removeAppender(appender);
     }
 
     @Test
@@ -618,6 +707,35 @@ public class AppTest extends TestBase {
             lastLogsTo = toBlock;
             lastLogsAddress = address;
             return logs;
+        }
+    }
+
+    private static class CapturingAppender extends AppenderSkeleton {
+
+        private final List<String> messages = new ArrayList<>();
+
+        @Override
+        protected void append(LoggingEvent event) {
+            messages.add(event.getRenderedMessage());
+        }
+
+        private String lastMessage(String prefix) {
+            for (int i = messages.size() - 1; i >= 0; i--) {
+                String message = messages.get(i);
+                if (message != null && message.startsWith(prefix)) {
+                    return message;
+                }
+            }
+            return null;
+        }
+
+        @Override
+        public void close() {
+        }
+
+        @Override
+        public boolean requiresLayout() {
+            return false;
         }
     }
 
