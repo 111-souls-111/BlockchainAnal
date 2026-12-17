@@ -2,7 +2,9 @@ package ru.sfedu.blockchain.db;
 
 import org.apache.log4j.Logger;
 import ru.sfedu.blockchain.beans.BaseEntity;
+import ru.sfedu.blockchain.dataprovider.HistoryAwareDataProvider;
 import ru.sfedu.blockchain.dataprovider.IDataProvider;
+import ru.sfedu.blockchain.history.HistoryRecorder;
 
 import java.sql.Connection;
 
@@ -14,11 +16,17 @@ public final class DatabaseProviderFactory {
     }
 
     public static <T extends BaseEntity> IDataProvider<T> create(Class<T> entityClass) {
-        return create(DatabaseConfig.load(), entityClass);
+        return create(DatabaseConfig.load(), entityClass, null);
     }
 
     public static <T extends BaseEntity> IDataProvider<T> create(DatabaseConfig config,
                                                                  Class<T> entityClass) {
+        return create(config, entityClass, null);
+    }
+
+    public static <T extends BaseEntity> IDataProvider<T> create(DatabaseConfig config,
+                                                                 Class<T> entityClass,
+                                                                 HistoryRecorder recorder) {
         log.debug("create[1]: creating database provider for "
                 + (entityClass != null ? entityClass.getSimpleName() : "null"));
         if (config == null) {
@@ -32,6 +40,9 @@ public final class DatabaseProviderFactory {
 
         Connection connection = DbConnectionFactory.open(config);
         IDataProvider<T> provider = new JdbcDataProvider<>(entityClass, connection);
+        if (recorder != null) {
+            provider = new HistoryAwareDataProvider<>(provider, recorder);
+        }
         log.debug("create[4]: provider created for " + entityClass.getSimpleName()
                 + ", platform=" + config.getPlatform());
         return provider;

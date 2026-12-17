@@ -3,6 +3,7 @@ package ru.sfedu.blockchain.dataprovider;
 import org.apache.log4j.Logger;
 import ru.sfedu.blockchain.Constants;
 import ru.sfedu.blockchain.beans.BaseEntity;
+import ru.sfedu.blockchain.history.HistoryRecorder;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -18,6 +19,13 @@ public final class DataProviderFactory {
     public static <T extends BaseEntity> IDataProvider<T> create(ProviderType type,
                                                                  Class<T> entityClass,
                                                                  Path directory) {
+        return create(type, entityClass, directory, null);
+    }
+
+    public static <T extends BaseEntity> IDataProvider<T> create(ProviderType type,
+                                                                 Class<T> entityClass,
+                                                                 Path directory,
+                                                                 HistoryRecorder recorder) {
         log.debug("create[1]: type=" + type + ", entity="
                 + (entityClass != null ? entityClass.getSimpleName() : "null"));
         if (type == null) {
@@ -36,20 +44,35 @@ public final class DataProviderFactory {
         Path file = directory.resolve(fileName(entityClass, type));
         log.debug("create[5]: resolved file = " + file);
 
+        IDataProvider<T> provider;
         switch (type) {
             case CSV:
-                return new CsvDataProvider<>(entityClass, file);
+                provider = new CsvDataProvider<>(entityClass, file);
+                break;
             case XML:
-                return new XmlDataProvider<>(entityClass, file);
+                provider = new XmlDataProvider<>(entityClass, file);
+                break;
             default:
                 log.error("create[6]: error - unsupported provider type: " + type);
                 throw new IllegalArgumentException("Unsupported provider type: " + type);
         }
+        if (recorder != null) {
+            log.debug("create[7]: wrapping provider with history recorder.");
+            return new HistoryAwareDataProvider<>(provider, recorder);
+        }
+        return provider;
     }
 
     public static <T extends BaseEntity> IDataProvider<T> create(ProviderType type, Class<T> entityClass) {
         String directory = System.getProperty(Constants.DATA_DIR_PROPERTY, Constants.DEFAULT_DATA_DIR);
-        return create(type, entityClass, Paths.get(directory));
+        return create(type, entityClass, Paths.get(directory), null);
+    }
+
+    public static <T extends BaseEntity> IDataProvider<T> create(ProviderType type,
+                                                                 Class<T> entityClass,
+                                                                 HistoryRecorder recorder) {
+        String directory = System.getProperty(Constants.DATA_DIR_PROPERTY, Constants.DEFAULT_DATA_DIR);
+        return create(type, entityClass, Paths.get(directory), recorder);
     }
 
     private static String fileName(Class<?> entityClass, ProviderType type) {
