@@ -226,7 +226,7 @@ public class AppTest extends TestBase {
     @Test
     public void testDbCrudConnectionFailureReturnsFailure() {
         System.setProperty(Constants.DB_PLATFORM_PROPERTY, "h2");
-        System.setProperty(Constants.DB_URL_PROPERTY, "jdbc:h2:file:/no/such/directory/cli_db");
+        System.setProperty(Constants.DB_URL_PROPERTY, "jdbc:h2:tcp://127.0.0.1:1/blockchain");
         System.setProperty(Constants.DB_USER_PROPERTY, "blockchain");
         System.setProperty(Constants.DB_PASSWORD_PROPERTY, "blockchain");
 
