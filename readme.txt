@@ -13,6 +13,8 @@ BlockchainAnal CLI
 
     --provider, -p   csv | xml | db | eth | service
     --command, -c    команда выбранного провайдера
+    --format, -f     формат вывода: table (по умолчанию) или json
+    --verbose, -v    показывать DEBUG-сообщения в консоли
     --help, -h       справка
     --version        версия
 
@@ -43,7 +45,10 @@ Anomaly, Reorganization, IndexerStatus.
         --args "blockNumber=1,blockHash=0x01,parentHash=0x00,timestamp=2026-01-01T10:00:00,txCount=2"
 
     java -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
-        --provider xml --command list --entity Block
+        --provider xml --command list --entity Block --format table
+
+    java -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
+        --provider service --command address --address 0x... --format json
 
     java -Dblockchain.db.platform=h2 \
          -Dblockchain.db.url="jdbc:h2:mem:blockchain;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1" \
@@ -92,3 +97,6 @@ Anomaly, Reorganization, IndexerStatus.
 Настройки читаются из environment.properties (yml/xml) через
 -Dblockchain.config.path=<путь>; остальные параметры переопределяются
 JVM-свойствами blockchain.*. Логи пишутся в logs/app.log и на консоль.
+По умолчанию в консоль выводятся сообщения уровня INFO и выше, а DEBUG
+доступен только в logs/app.log; флаг --verbose включает DEBUG в консоли.
+Вывод результатов по умолчанию табличный; --format json включает JSON.

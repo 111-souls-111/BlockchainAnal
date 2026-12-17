@@ -13,7 +13,9 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
   наследуют `BaseEntity` (`id`, `createdDate`); `HistoryContent` хранится отдельно.
   У сущностей есть геттеры и сеттеры, сеттеры валидируют значения.
 - **Журналирование** — log4j: консольный и файловый аппендеры (`logs/app.log`,
-  ротация 500 КБ, две резервные копии); `System.out` в основном коде не используется.
+  ротация 500 КБ, две резервные копии); консоль по умолчанию выводит INFO и выше,
+  DEBUG всегда пишется в файл и включается в консоли флагом `--verbose`;
+  `System.out` в основном коде не используется.
 - **Обобщённые операции** — поиск в коллекции с результатом `Optional`
   и преобразование списка в `Map` через Stream API (`DataOperations`).
 - **Конфигурация** — `properties`, `yml` и `xml` с одинаковым набором параметров;
@@ -51,7 +53,9 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
   идемпотентное сохранение результатов `detectAndSave()`.
 - **CLI** — исполняемый JAR (`ru.sfedu.blockchain.App`) с провайдерами
   `csv`, `xml`, `db`, `eth`, `service`, командами CRUD и аналитики, режимом
-  `--follow`, кодами возврата 0/1/2. Подробности — в [readme.txt](readme.txt).
+  `--follow`, кодами возврата 0/1/2, табличным выводом по умолчанию и выбором
+  формата `--format table|json`, флагом `--verbose` для DEBUG в консоли.
+  Подробности — в [readme.txt](readme.txt).
 - **Тесты** — 388 модульных тестов JUnit 4 (1 пропускается по флагу интеграционного
   теста Ethereum): H2, встроенные PostgreSQL (zonky) и MongoDB
   (`mongo-java-server`), заглушки RPC; Docker для тестов не требуется.
@@ -184,6 +188,13 @@ MongoDB — на `localhost:27017`.
 
     java -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
         --provider eth --command block --number 19000000
+
+    java -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
+        --provider service --command status --format json --verbose
+
+По умолчанию результаты выводятся таблицей; `--format json` переключает
+вывод на JSON, а `--verbose` (или `-v`) добавляет DEBUG-сообщения в консоль
+(в `logs/app.log` DEBUG пишется всегда).
 
 Коды возврата: `0` — успех, `1` — ошибка операции или запись не найдена,
 `2` — неверные аргументы командной строки.
