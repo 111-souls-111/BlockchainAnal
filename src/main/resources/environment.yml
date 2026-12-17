@@ -34,3 +34,7 @@ settings:
   eth.retry.max.attempts: 3
   eth.retry.delay.millis: 500
   eth.poll.interval.millis: 5000
+  eth.anomaly.suspicious.volume.threshold: "100000000000000000000"
+  eth.anomaly.high.frequency.threshold: 10
+  eth.anomaly.high.frequency.window.seconds: 3600
+  eth.anomaly.mixer.addresses: ""
