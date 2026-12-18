@@ -72,7 +72,7 @@ public final class Constants {
     public static final String ETH_ANOMALY_MIXER_ADDRESSES_PROPERTY =
             "blockchain.eth.anomaly.mixer.addresses";
 
-    public static final String DEFAULT_ETH_RPC_URL = "https://ethereum-rpc.publicnode.com";
+    public static final String DEFAULT_ETH_RPC_URL = "https://ethereum.drpc.org";
     public static final long DEFAULT_ETH_CHAIN_ID = 1L;
     public static final long DEFAULT_ETH_START_BLOCK = 19_000_000L;
     public static final int DEFAULT_ETH_BATCH_SIZE = 10;

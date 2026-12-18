@@ -134,7 +134,7 @@ JavaDoc генерируется в `target/reports/apidocs/index.html`.
 | `blockchain.db.url` | `db.url` | URL платформы (`jdbc:postgresql://localhost:5432/blockchain` / H2) |
 | `blockchain.db.user` | `db.user` | `blockchain` |
 | `blockchain.db.password` | `db.password` | `blockchain` |
-| `blockchain.eth.rpc.url` | `eth.rpc.url` | `https://ethereum-rpc.publicnode.com` |
+| `blockchain.eth.rpc.url` | `eth.rpc.url` | `https://ethereum.drpc.org` |
 | `blockchain.eth.chain.id` | `eth.chain.id` | `1` |
 | `blockchain.eth.start.block` | `eth.start.block` | `19000000` |
 | `blockchain.eth.batch.size` | `eth.batch.size` | `10` |

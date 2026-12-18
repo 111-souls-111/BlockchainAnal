@@ -187,9 +187,11 @@ public class EthereumRpcClient implements IEthereumRpcClient {
         }
 
         if (response.statusCode() != 200) {
-            log.error("request[4]: error - " + method + " returned HTTP " + response.statusCode());
+            String details = httpErrorDetails(response.body());
+            log.error("request[4]: error - " + method + " returned HTTP "
+                    + response.statusCode() + details);
             throw new RpcException("Ethereum RPC returned HTTP " + response.statusCode()
-                    + " for method " + method);
+                    + " for method " + method + details);
         }
 
         JsonNode root;
@@ -218,5 +220,26 @@ public class EthereumRpcClient implements IEthereumRpcClient {
             throw new RpcException("Ethereum RPC response has no result: " + method);
         }
         return result;
+    }
+
+    private String httpErrorDetails(String body) {
+        if (body == null || body.isBlank()) {
+            return "";
+        }
+        try {
+            JsonNode root = MAPPER.readTree(body);
+            JsonNode error = root.path("error");
+            if (!error.isObject()) {
+                return "";
+            }
+            String message = error.path("message").asText("");
+            if (message.isBlank()) {
+                return "";
+            }
+            int code = error.path("code").asInt();
+            return ": " + message + " (code " + code + ")";
+        } catch (JsonProcessingException ex) {
+            return "";
+        }
     }
 }
