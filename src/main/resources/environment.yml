@@ -27,7 +27,7 @@ settings:
   mongo.uri: mongodb://localhost:27017
   mongo.database: blockchain
   mongo.collection: history
-  eth.rpc.url: https://ethereum.drpc.org
+  eth.rpc.url: https://ethereum.rpc.thirdweb.com
   eth.chain.id: 1
   eth.start.block: 19000000
   eth.batch.size: 10
