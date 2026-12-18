@@ -257,6 +257,27 @@ public class JdbcDataProviderPostgresTest extends TestBase {
         provider.findBetween("blockNumber", 1L, null);
     }
 
+    @Test
+    public void testLargeTokenAmountRoundtrip() throws SQLException {
+        dropTable("tokentransfer");
+        JdbcDataProvider<TokenTransfer> transferProvider =
+                new JdbcDataProvider<>(TokenTransfer.class, connection, false);
+        transferProvider.initDataSource();
+        try {
+            BigDecimal amount = new BigDecimal(
+                    "115792089237316195423570985008687907853269984665640564039457584007913129639935");
+            TokenTransfer saved = transferProvider.saveRecord(new TokenTransfer(
+                    "0xtxlarge", null, "0xcontract", "0xfrom", "0xto", amount));
+
+            TokenTransfer found = transferProvider.getRecordById(saved.getId()).get();
+
+            assertEquals(0, amount.compareTo(found.getAmount()));
+            assertEquals("0xtxlarge", found.getTxHash());
+        } finally {
+            transferProvider.close();
+        }
+    }
+
     private Set<String> indexNames(String table) throws SQLException {
         Set<String> names = new HashSet<>();
         try (PreparedStatement statement = connection.prepareStatement(

@@ -108,6 +108,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
         log.debug("initDataSource[1]: initializing table " + tableName);
         try (Statement statement = connection.createStatement()) {
             statement.execute(createSql);
+            migrateDecimalColumns(statement);
             createIndexes(statement);
             log.debug("initDataSource[2]: table " + tableName + " is ready.");
         } catch (SQLException ex) {
@@ -311,6 +312,19 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
         } catch (SQLException ex) {
             log.error("close[3]: error - " + ex.getMessage());
             throw new DataProviderException("Cannot close database connection", ex);
+        }
+    }
+
+    private void migrateDecimalColumns(Statement statement) throws SQLException {
+        for (String column : columns) {
+            if (properties.get(column).getPropertyType() != BigDecimal.class) {
+                continue;
+            }
+            String sql = "ALTER TABLE " + quote(tableName) + " ALTER COLUMN "
+                    + quote(column) + " TYPE NUMERIC";
+            statement.execute(sql);
+            log.debug("migrateDecimalColumns[1]: column " + tableName + "." + column
+                    + " converted to NUMERIC");
         }
     }
 
@@ -528,7 +542,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
             return "BOOLEAN";
         }
         if (type == BigDecimal.class) {
-            return "NUMERIC(30,10)";
+            return "NUMERIC";
         }
         if (type == LocalDateTime.class) {
             return "TIMESTAMP";
