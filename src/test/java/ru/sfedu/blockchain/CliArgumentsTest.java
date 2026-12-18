@@ -73,4 +73,37 @@ public class CliArgumentsTest {
     public void testRequirePositiveIntZero() {
         CliArguments.parse(new String[]{"--top", "0"}).requirePositiveInt("top");
     }
+
+    @Test
+    public void testHasAndOptionalLongPositive() {
+        CliArguments arguments = CliArguments.parse(new String[]{
+                "--from", "19000000", "--help", "--verbose=false"});
+
+        assertTrue(arguments.has("from"));
+        assertFalse(arguments.has("to"));
+        assertEquals(19000000L, arguments.optionalLong("from").getAsLong());
+        assertFalse(arguments.optionalLong("to").isPresent());
+        assertTrue(arguments.flag("help"));
+        assertFalse(arguments.flag("verbose"));
+    }
+
+    @Test
+    public void testOptionalLongInvalidNegative() {
+        CliArguments arguments = CliArguments.parse(new String[]{"--id", "not-number"});
+
+        try {
+            arguments.optionalLong("id");
+            throw new AssertionError("Expected CliUsageException for optionalLong");
+        } catch (CliUsageException expected) {
+            assertTrue(expected.getMessage().contains("must be an integer"));
+        }
+    }
+
+    @Test
+    public void testOptionalAliasFallsBack() {
+        CliArguments arguments = CliArguments.parse(new String[]{"--number", "42"});
+
+        assertEquals("42", arguments.optional("missing", "number").get());
+        assertFalse(arguments.optional("missing", "other").isPresent());
+    }
 }

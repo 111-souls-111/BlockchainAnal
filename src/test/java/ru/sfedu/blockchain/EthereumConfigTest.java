@@ -268,4 +268,30 @@ public class EthereumConfigTest {
 
         assertEquals(0, config.getAnomalyMixerAddresses().size());
     }
+
+    @Test
+    public void testConfigSettersPositive() {
+        EthereumConfig config = new EthereumConfig();
+        config.setRpcUrl("https://example.org/rpc");
+        config.setChainId(5L);
+        config.setStartBlock(100L);
+        config.setBatchSize(20);
+        config.setTimeoutSeconds(30);
+        config.setReceiptsEnabled(false);
+        config.setRetryMaxAttempts(5);
+        config.setRetryDelayMillis(250L);
+        config.setPollIntervalMillis(1000L);
+
+        config.validate();
+
+        assertEquals("https://example.org/rpc", config.getRpcUrl());
+        assertEquals(5L, config.getChainId());
+        assertEquals(100L, config.getStartBlock());
+        assertEquals(20, config.getBatchSize());
+        assertEquals(30, config.getTimeoutSeconds());
+        assertEquals(false, config.isReceiptsEnabled());
+        assertEquals(5, config.getRetryMaxAttempts());
+        assertEquals(250L, config.getRetryDelayMillis());
+        assertEquals(1000L, config.getPollIntervalMillis());
+    }
 }

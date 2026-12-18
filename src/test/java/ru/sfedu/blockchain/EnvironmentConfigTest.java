@@ -21,6 +21,7 @@ import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class EnvironmentConfigTest {
@@ -139,5 +140,40 @@ public class EnvironmentConfigTest {
     @Test(expected = ConfigException.class)
     public void testEmptyPath() {
         new YamlConfigReader().read("   ");
+    }
+
+    @Test
+    public void testEnvironmentConfigSettersPositive() {
+        EnvironmentConfig config = new EnvironmentConfig();
+        config.setPlanets(Arrays.asList("Земля", "Марс"));
+        Map<Integer, String> months = new LinkedHashMap<>();
+        months.put(1, "Январь");
+        config.setMonths(months);
+        Map<String, String> settings = new LinkedHashMap<>();
+        settings.put("actor", "alice");
+        config.setSettings(settings);
+
+        assertEquals(Arrays.asList("Земля", "Марс"), config.getPlanets());
+        assertEquals("Январь", config.getMonths().get(1));
+        assertEquals(settings, config.getSettings());
+        assertEquals("alice", config.getSetting("actor"));
+        assertNull(config.getSetting("missing"));
+    }
+
+    @Test
+    public void testEnvironmentConfigSettersNullResetCollections() {
+        EnvironmentConfig config = new EnvironmentConfig();
+        config.setPlanets(Arrays.asList("Земля"));
+        config.setMonths(Map.of(1, "Январь"));
+        config.setSettings(Map.of("actor", "alice"));
+
+        config.setPlanets(null);
+        config.setMonths(null);
+        config.setSettings(null);
+
+        assertTrue(config.getPlanets().isEmpty());
+        assertTrue(config.getMonths().isEmpty());
+        assertTrue(config.getSettings().isEmpty());
+        assertNull(config.getSetting("actor"));
     }
 }
