@@ -11,10 +11,13 @@ BlockchainAnal CLI
 
 Общие опции:
 
-    --provider, -p   csv | xml | db | eth | service
+    --provider, -p   csv | xml | db | eth | service | history
     --command, -c    команда выбранного провайдера
     --format, -f     формат вывода: table (по умолчанию) или json
     --verbose, -v    показывать DEBUG-сообщения в консоли
+    --history        записывать операции create/update/delete в MongoDB
+    --actor <name>   фильтр истории по автору операции
+    --status <S>     фильтр истории по статусу: SUCCESS или FAULT
     --help, -h       справка
     --version        версия
 
@@ -65,6 +68,37 @@ Anomaly, Reorganization, IndexerStatus.
     logs --from <N> --to <N> [--contract <0x...>]
 
 Параметры RPC берутся из eth.* конфигурации или JVM-свойств blockchain.eth.*.
+
+Провайдер history (история изменений объектов в MongoDB)
+----------------------------------------------------------
+Хранит снимки объектов после операций saveRecord/deleteRecord:
+класс, автор, имя метода, JSON-состояние объекта, статус SUCCESS/FAULT.
+Путь к MongoDB и параметры задаются ключами mongo.uri, mongo.database,
+mongo.collection и actor в конфигурации или JVM-свойствами
+-Dblockchain.mongo.uri, -Dblockchain.mongo.database,
+-Dblockchain.mongo.collection, -Dblockchain.actor.
+
+    list [--entity <Entity>] [--actor <name>] [--status SUCCESS|FAULT]
+    read --id <UUID>
+    delete --id <UUID>
+    count
+
+Флаг --history у провайдеров csv, xml и db включает запись истории для
+команд create, update и delete. Если MongoDB недоступна, CRUD-операция
+всё равно выполняется, а ошибка истории логируется.
+
+Примеры:
+
+    java -Dblockchain.mongo.uri=mongodb://localhost:27017 \
+        -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
+        --provider csv --command create --entity Block \
+        --args "blockNumber=1,blockHash=0x01" --history
+
+    java -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
+        --provider history --command list --entity Block --status SUCCESS
+
+    java -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
+        --provider history --command read --id <UUID> --format json
 
 Провайдер service (индексатор и аналитика)
 ------------------------------------------

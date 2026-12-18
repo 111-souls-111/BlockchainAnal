@@ -28,7 +28,9 @@
         <setting name="db.url">jdbc:postgresql://localhost:5432/blockchain</setting>
         <setting name="db.user">blockchain</setting>
         <setting name="db.password">blockchain</setting>
-        <setting name="mongo.uri">mongodb://localhost:27017/blockchain</setting>
+        <setting name="mongo.uri">mongodb://localhost:27017</setting>
+        <setting name="mongo.database">blockchain</setting>
+        <setting name="mongo.collection">history</setting>
         <setting name="eth.rpc.url">https://ethereum.drpc.org</setting>
         <setting name="eth.chain.id">1</setting>
         <setting name="eth.start.block">19000000</setting>

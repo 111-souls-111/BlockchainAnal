@@ -7,11 +7,12 @@ public enum CliProvider {
     XML,
     DB,
     ETH,
-    SERVICE;
+    SERVICE,
+    HISTORY;
 
     public static CliProvider parse(String value) {
         if (value == null || value.isBlank()) {
-            throw new CliUsageException("Provider is required. Supported: csv, xml, db, eth, service");
+            throw new CliUsageException("Provider is required. Supported: csv, xml, db, eth, service, history");
         }
         String normalized = value.trim().toLowerCase(Locale.ROOT);
         switch (normalized) {
@@ -30,9 +31,12 @@ public enum CliProvider {
             case "service":
             case "blockchain":
                 return SERVICE;
+            case "history":
+            case "mongo":
+                return HISTORY;
             default:
                 throw new CliUsageException("Unknown provider: " + value
-                        + ". Supported: csv, xml, db, eth, service");
+                        + ". Supported: csv, xml, db, eth, service, history");
         }
     }
 }

@@ -16,12 +16,20 @@ public final class Constants {
 
     public static final String SETTINGS_PREFIX = "settings.";
 
+    public static final String ACTOR = "actor";
+    public static final String ACTOR_PROPERTY = "blockchain.actor";
     public static final String DEFAULT_ACTOR = "system";
 
+    public static final String MONGO_URI = "mongo.uri";
+    public static final String MONGO_DATABASE = "mongo.database";
+    public static final String MONGO_COLLECTION = "mongo.collection";
     public static final String MONGO_URI_PROPERTY = "blockchain.mongo.uri";
+    public static final String MONGO_DATABASE_PROPERTY = "blockchain.mongo.database";
+    public static final String MONGO_COLLECTION_PROPERTY = "blockchain.mongo.collection";
     public static final String DEFAULT_MONGO_URI = "mongodb://localhost:27017";
     public static final String DEFAULT_MONGO_DATABASE = "blockchain";
-    public static final String HISTORY_COLLECTION = "history";
+    public static final String DEFAULT_MONGO_COLLECTION = "history";
+    public static final String HISTORY_COLLECTION = DEFAULT_MONGO_COLLECTION;
 
     public static final String DATA_DIR_PROPERTY = "blockchain.data.dir";
     public static final String DEFAULT_DATA_DIR = "data";

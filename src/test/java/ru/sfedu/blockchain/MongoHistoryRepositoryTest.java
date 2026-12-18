@@ -169,6 +169,26 @@ public class MongoHistoryRepositoryTest {
     }
 
     @Test(expected = IllegalArgumentException.class)
+    public void testFindByClassNameNull() {
+        repository.findByClassName(null);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testFindByClassNameBlank() {
+        repository.findByClassName("  ");
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testFindByActorNull() {
+        repository.findByActor(null);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testFindByActorBlank() {
+        repository.findByActor("  ");
+    }
+
+    @Test(expected = IllegalArgumentException.class)
     public void testDeleteByIdNull() {
         repository.deleteById(null);
     }

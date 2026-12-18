@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import org.apache.log4j.Logger;
 import ru.sfedu.blockchain.beans.BaseEntity;
 import ru.sfedu.blockchain.beans.Block;
+import ru.sfedu.blockchain.beans.HistoryContent;
 import ru.sfedu.blockchain.beans.LogEvent;
+import ru.sfedu.blockchain.beans.enums.Status;
 import ru.sfedu.blockchain.cli.CliArguments;
 import ru.sfedu.blockchain.cli.CliEntities;
 import ru.sfedu.blockchain.cli.CliProvider;
@@ -19,6 +21,9 @@ import ru.sfedu.blockchain.eth.EthereumConfig;
 import ru.sfedu.blockchain.eth.EthereumMapper;
 import ru.sfedu.blockchain.eth.EthereumRpcClient;
 import ru.sfedu.blockchain.eth.IEthereumRpcClient;
+import ru.sfedu.blockchain.history.HistoryConfig;
+import ru.sfedu.blockchain.history.HistoryRecorder;
+import ru.sfedu.blockchain.history.MongoHistoryRepository;
 import ru.sfedu.blockchain.indexer.IndexingResult;
 import ru.sfedu.blockchain.service.BlockRange;
 import ru.sfedu.blockchain.service.BlockchainService;
@@ -36,6 +41,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 public class App {
 
@@ -138,6 +144,8 @@ public class App {
                     return executeEthCommand(command, arguments);
                 case SERVICE:
                     return executeServiceCommand(command, arguments);
+                case HISTORY:
+                    return executeHistoryCommand(command, arguments);
                 default:
                     throw new CliUsageException("Unsupported provider: " + provider);
             }
@@ -181,8 +189,13 @@ public class App {
         if ("read".equals(command) || "update".equals(command) || "delete".equals(command)) {
             id = requireId(arguments);
         }
+        boolean recordHistory = arguments.flag("history");
+        if (recordHistory && !"create".equals(command) && !"update".equals(command)
+                && !"delete".equals(command)) {
+            throw new CliUsageException("Option --history is supported only for create, update, delete");
+        }
         return executeCrudCommand(cliProvider, fileProviderType, command, rawEntityClass,
-                fields, id);
+                fields, id, recordHistory);
     }
 
     private <T extends BaseEntity> int executeCrudCommand(CliProvider cliProvider,
@@ -190,9 +203,20 @@ public class App {
                                                           String command,
                                                           Class<T> entityClass,
                                                           Map<String, String> fields,
-                                                          Long id) {
-        IDataProvider<T> provider = openProvider(cliProvider, fileProviderType, entityClass);
+                                                          Long id,
+                                                          boolean recordHistory) {
+        IDataProvider<T> provider = null;
+        MongoHistoryRepository historyRepository = null;
         try {
+            HistoryRecorder recorder = null;
+            if (recordHistory) {
+                HistoryConfig historyConfig = HistoryConfig.load();
+                historyRepository = new MongoHistoryRepository(historyConfig.getUri(),
+                        historyConfig.getDatabase(), historyConfig.getCollection());
+                historyRepository.init();
+                recorder = new HistoryRecorder(historyRepository, historyConfig.getActor());
+            }
+            provider = openProvider(cliProvider, fileProviderType, entityClass, recorder);
             provider.initDataSource();
             switch (command) {
                 case "create":
@@ -242,19 +266,21 @@ public class App {
             }
         } finally {
             closeQuietly(provider);
+            closeQuietly(historyRepository);
         }
     }
 
     private <T extends BaseEntity> IDataProvider<T> openProvider(CliProvider cliProvider,
                                                                  ProviderType fileProviderType,
-                                                                 Class<T> entityClass) {
+                                                                 Class<T> entityClass,
+                                                                 HistoryRecorder recorder) {
         if (cliProvider == CliProvider.DB) {
-            return DatabaseProviderFactory.createQuery(DatabaseConfig.load(), entityClass);
+            return DatabaseProviderFactory.create(DatabaseConfig.load(), entityClass, recorder);
         }
         if (fileProviderType == null) {
             throw new CliUsageException("File provider type is required");
         }
-        return DataProviderFactory.create(fileProviderType, entityClass);
+        return DataProviderFactory.create(fileProviderType, entityClass, recorder);
     }
 
     private String normalizeCrudCommand(String rawCommand) {
@@ -382,6 +408,125 @@ public class App {
         List<LogEvent> events = mapper.mapLogs(logs);
         printList("Logs", events);
         return EXIT_SUCCESS;
+    }
+
+    private int executeHistoryCommand(String rawCommand, CliArguments arguments) {
+        String command = normalizeHistoryCommand(rawCommand);
+        switch (command) {
+            case "list":
+                return historyList(arguments);
+            case "read":
+                return historyRead(arguments);
+            case "delete":
+                return historyDelete(arguments);
+            case "count":
+                return historyCount();
+            default:
+                throw new CliUsageException("Unknown history command: " + rawCommand
+                        + ". Supported: list, read, delete, count");
+        }
+    }
+
+    private String normalizeHistoryCommand(String rawCommand) {
+        String normalized = rawCommand.trim().toLowerCase(Locale.ROOT)
+                .replace('_', '-');
+        switch (normalized) {
+            case "all":
+            case "find-all":
+            case "find":
+                return "list";
+            case "get":
+                return "read";
+            case "remove":
+                return "delete";
+            default:
+                return normalized;
+        }
+    }
+
+    private int historyList(CliArguments arguments) {
+        Class<? extends BaseEntity> entityClass = arguments.optional("entity").isPresent()
+                ? CliEntities.resolve(arguments.require("entity")) : null;
+        final String actor = arguments.optional("actor").orElse(null);
+        final Status status = arguments.optional("status").isPresent()
+                ? parseHistoryStatus(arguments.require("status")) : null;
+        HistoryConfig config = HistoryConfig.load();
+        try (MongoHistoryRepository repository = openHistoryRepository(config)) {
+            List<HistoryContent> records;
+            if (entityClass != null) {
+                records = repository.findByClassName(entityClass.getSimpleName());
+            } else if (actor != null) {
+                records = repository.findByActor(actor);
+            } else if (status != null) {
+                records = repository.findByStatus(status);
+            } else {
+                records = repository.findAll();
+            }
+            if (entityClass != null && actor != null) {
+                records = records.stream()
+                        .filter(item -> actor.equals(item.getActor()))
+                        .collect(Collectors.toList());
+            }
+            if (status != null) {
+                records = records.stream()
+                        .filter(item -> status == item.getStatus())
+                        .collect(Collectors.toList());
+            }
+            printList("History", records);
+            return EXIT_SUCCESS;
+        }
+    }
+
+    private int historyRead(CliArguments arguments) {
+        String id = arguments.require("id");
+        HistoryConfig config = HistoryConfig.load();
+        try (MongoHistoryRepository repository = openHistoryRepository(config)) {
+            Optional<HistoryContent> found = repository.findById(id);
+            if (!found.isPresent()) {
+                log.error("History record not found: id=" + id);
+                return EXIT_FAILURE;
+            }
+            printData("History record", found.get());
+            return EXIT_SUCCESS;
+        }
+    }
+
+    private int historyDelete(CliArguments arguments) {
+        String id = arguments.require("id");
+        HistoryConfig config = HistoryConfig.load();
+        try (MongoHistoryRepository repository = openHistoryRepository(config)) {
+            boolean removed = repository.deleteById(id);
+            if (!removed) {
+                log.error("History record not found: id=" + id);
+                return EXIT_FAILURE;
+            }
+            log.info("Deleted history record: id=" + id);
+            return EXIT_SUCCESS;
+        }
+    }
+
+    private int historyCount() {
+        HistoryConfig config = HistoryConfig.load();
+        try (MongoHistoryRepository repository = openHistoryRepository(config)) {
+            log.info("History records: " + repository.count());
+            return EXIT_SUCCESS;
+        }
+    }
+
+    private MongoHistoryRepository openHistoryRepository(HistoryConfig config) {
+        MongoHistoryRepository repository = new MongoHistoryRepository(config.getUri(),
+                config.getDatabase(), config.getCollection());
+        repository.init();
+        return repository;
+    }
+
+    private Status parseHistoryStatus(String value) {
+        String normalized = value.trim().toUpperCase(Locale.ROOT).replace('-', '_');
+        try {
+            return Status.valueOf(normalized);
+        } catch (IllegalArgumentException ex) {
+            throw new CliUsageException("Option --status must be SUCCESS or FAULT: " + value);
+        }
     }
 
     private int executeServiceCommand(String rawCommand, CliArguments arguments) {
@@ -755,12 +900,16 @@ public class App {
                 + "  service   Indexer and analytics: sync, start, stop, status, block, tx,\n"
                 + "            address, top, transactions, tokens, transfers, logs,\n"
                 + "            anomalies, reorgs, speed\n"
+                + "  history   MongoDB change history: list, read, delete, count\n"
                 + "CRUD commands (csv, xml, db): create, read, update, delete, list\n"
                 + "Common options:\n"
                 + "  --entity <Entity>  Block, Transaction, Address, Token, TokenTransfer,\n"
                 + "                     LogEvent, Anomaly, Reorganization, IndexerStatus\n"
                 + "  --id <id>          Record identifier for read/update/delete\n"
                 + "  --args a=b,c=d     Entity fields for create/update\n"
+                + "  --history          Record CRUD operations in MongoDB history\n"
+                + "  --actor <name>     Filter history by actor\n"
+                + "  --status <S|F>     Filter history by status: SUCCESS or FAULT\n"
                 + "  --from/--to        Block range for sync, block/time range for logs/speed\n"
                 + "  --follow           Continuous sync from last indexed block\n"
                 + "  --iterations <n>   Number of follow iterations (default: unlimited)\n"
