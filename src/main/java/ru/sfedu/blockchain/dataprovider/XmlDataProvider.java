@@ -13,6 +13,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Файловый провайдер данных в формате XML.
+ */
 public class XmlDataProvider<T extends BaseEntity> extends AbstractFileDataProvider<T> {
 
     private static final Logger log = Logger.getLogger(XmlDataProvider.class);
@@ -20,6 +23,12 @@ public class XmlDataProvider<T extends BaseEntity> extends AbstractFileDataProvi
     private final XmlMapper mapper;
     private final JavaType listType;
 
+    /**
+     * Создаёт экземпляр класса XmlDataProvider с заданными значениями полей.
+     *
+     * @param entityClass класс сущности
+     * @param file путь к файлу источника данных
+     */
     public XmlDataProvider(Class<T> entityClass, Path file) {
         super(entityClass, file);
         this.mapper = XmlMapper.builder()
@@ -30,12 +39,20 @@ public class XmlDataProvider<T extends BaseEntity> extends AbstractFileDataProvi
         log.debug("XmlDataProvider[1]: created for " + entityClass.getSimpleName());
     }
 
+    /**
+     * Инициализирует источник данных: готовит каталог, файл или структуру таблицы.
+     */
     @Override
     public synchronized void initDataSource() {
         super.initDataSource();
         log.debug("XmlDataProvider[2]: data source ready: " + file);
     }
 
+    /**
+     * Читает все записи из файла источника данных.
+     *
+     * @return список записей файла.
+     */
     @Override
     protected List<T> readAll() {
         if (!Files.exists(file)) {
@@ -56,6 +73,11 @@ public class XmlDataProvider<T extends BaseEntity> extends AbstractFileDataProvi
         }
     }
 
+    /**
+     * Полностью перезаписывает файл источника данных указанными записями.
+     *
+     * @param records список записей для сохранения
+     */
     @Override
     protected void writeAll(List<T> records) {
         try {

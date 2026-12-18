@@ -9,6 +9,9 @@ import ru.sfedu.blockchain.util.JsonConverter;
 import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * Запись снимков объектов в историю изменений.
+ */
 public class HistoryRecorder {
 
     private static final Logger log = Logger.getLogger(HistoryRecorder.class);
@@ -16,6 +19,12 @@ public class HistoryRecorder {
     private final IHistoryRepository repository;
     private final String actor;
 
+    /**
+     * Создаёт экземпляр класса HistoryRecorder с заданными значениями полей.
+     *
+     * @param repository репозиторий истории
+     * @param actor имя автора изменения
+     */
     public HistoryRecorder(IHistoryRepository repository, String actor) {
         if (repository == null) {
             log.error("HistoryRecorder[1]: error - repository cannot be null.");
@@ -26,6 +35,14 @@ public class HistoryRecorder {
         log.debug("HistoryRecorder[2]: created with actor=" + this.actor);
     }
 
+    /**
+     * Формирует запись истории об изменении объекта и сохраняет её в репозиторий.
+     *
+     * @param methodName имя метода, изменившего объект
+     * @param status статус выполнения операции
+     * @param object объект, снимок которого записывается в историю
+     * @return Optional с сохранённой записью истории или пустой Optional при ошибке.
+     */
     public Optional<HistoryContent> record(String methodName, Status status, Object object) {
         log.debug("record[1]: started. methodName=" + methodName + ", status=" + status
                 + ", object=" + (object != null ? object.getClass().getSimpleName() : "null"));

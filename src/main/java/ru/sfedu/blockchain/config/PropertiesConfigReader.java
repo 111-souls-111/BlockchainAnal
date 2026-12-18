@@ -14,10 +14,19 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.stream.Collectors;
 
+/**
+ * Читатель конфигурации в формате properties.
+ */
 public class PropertiesConfigReader implements IEnvironmentConfigReader {
 
     private static final Logger log = Logger.getLogger(PropertiesConfigReader.class);
 
+    /**
+     * Читает файл конфигурации окружения и преобразует его в объект EnvironmentConfig.
+     *
+     * @param path путь к файлу конфигурации
+     * @return прочитанная конфигурация окружения.
+     */
     @Override
     public EnvironmentConfig read(String path) {
         log.debug("PropertiesConfigReader[1]: started reading config from " + path);

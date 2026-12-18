@@ -27,6 +27,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 
+/**
+ * Сервис синхронизации блоков Ethereum с обработкой реорганизаций.
+ */
 public class IndexerService implements AutoCloseable {
 
     private static final Logger log = Logger.getLogger(IndexerService.class);
@@ -47,6 +50,19 @@ public class IndexerService implements AutoCloseable {
     private volatile boolean running;
     private volatile Thread worker;
 
+    /**
+     * Создаёт экземпляр класса IndexerService с заданными значениями полей.
+     *
+     * @param rpcClient клиент Ethereum JSON-RPC
+     * @param mapper маппер Ethereum
+     * @param blockProvider провайдер блоков
+     * @param transactionProvider провайдер транзакций
+     * @param logProvider провайдер логов
+     * @param tokenTransferProvider провайдер переводов токенов
+     * @param reorganizationProvider провайдер реорганизаций
+     * @param stateStore хранилище состояния индексатора
+     * @param config конфигурация
+     */
     public IndexerService(IEthereumRpcClient rpcClient,
                           EthereumMapper mapper,
                           IQueryProvider<Block> blockProvider,
@@ -68,10 +84,23 @@ public class IndexerService implements AutoCloseable {
         log.debug("IndexerService[1]: created.");
     }
 
+    /**
+     * Создаёт сервис индексации с провайдерами БД по настройкам по умолчанию.
+     *
+     * @param ethConfig конфигурация Ethereum JSON-RPC и индексатора
+     * @return созданный сервис индексации.
+     */
     public static IndexerService create(EthereumConfig ethConfig) {
         return create(ethConfig, DatabaseConfig.load());
     }
 
+    /**
+     * Создаёт сервис индексации с провайдерами указанной БД и HTTP-клиентом RPC.
+     *
+     * @param ethConfig конфигурация Ethereum JSON-RPC и индексатора
+     * @param dbConfig конфигурация подключения к реляционной БД
+     * @return созданный сервис индексации.
+     */
     public static IndexerService create(EthereumConfig ethConfig, DatabaseConfig dbConfig) {
         if (ethConfig == null) {
             log.error("create[1]: error - ethereum config cannot be null.");
@@ -107,6 +136,13 @@ public class IndexerService implements AutoCloseable {
                 reorganizationProvider, stateStore, ethConfig);
     }
 
+    /**
+     * Синхронизирует с БД блоки Ethereum в заданном диапазоне номеров.
+     *
+     * @param fromBlock начальный номер блока включительно
+     * @param toBlock конечный номер блока включительно
+     * @return результат синхронизации с количеством обработанных сущностей.
+     */
     public synchronized IndexingResult sync(long fromBlock, long toBlock) {
         log.info("sync[1]: fromBlock=" + fromBlock + ", toBlock=" + toBlock);
         if (fromBlock < 0 || toBlock < 0) {
@@ -130,6 +166,11 @@ public class IndexerService implements AutoCloseable {
         return processRange(fromBlock, toBlock, accumulator);
     }
 
+    /**
+     * Синхронизирует блоки начиная с последнего обработанного до текущей вершины цепи.
+     *
+     * @return результат синхронизации.
+     */
     public synchronized IndexingResult syncFromLast() {
         log.info("syncFromLast[1]: started.");
         SyncAccumulator accumulator = new SyncAccumulator(-1L);
@@ -177,6 +218,11 @@ public class IndexerService implements AutoCloseable {
         }
     }
 
+    /**
+     * Запускает фоновую периодическую индексацию новых блоков.
+     *
+     * @return true, если индексация была запущена.
+     */
     public boolean start() {
         synchronized (lifecycleLock) {
             if (running) {
@@ -193,6 +239,9 @@ public class IndexerService implements AutoCloseable {
         }
     }
 
+    /**
+     * Останавливает фоновую индексацию.
+     */
     public void stop() {
         Thread thread;
         synchronized (lifecycleLock) {
@@ -217,10 +266,18 @@ public class IndexerService implements AutoCloseable {
         log.info("stop[3]: indexer stopped.");
     }
 
+    /**
+     * Проверяет признак поля running.
+     *
+     * @return true, если признак поля running.
+     */
     public boolean isRunning() {
         return running;
     }
 
+    /**
+     * Останавливает фоновую индексацию и закрывает провайдеры и хранилище состояния.
+     */
     @Override
     public void close() {
         stop();
@@ -551,6 +608,9 @@ public class IndexerService implements AutoCloseable {
         }
     }
 
+    /**
+     * Накопитель статистики синхронизации блоков в рамках одного вызова.
+     */
     private static class SyncAccumulator {
         private long lastProcessedBlock;
         private int blocksProcessed;
@@ -565,6 +625,9 @@ public class IndexerService implements AutoCloseable {
         }
     }
 
+    /**
+     * Сведения об осиротевшем блоке, откатываемом при реорганизации цепи.
+     */
     private static class OrphanBlock {
         private final Block block;
         private final String canonicalHash;

@@ -23,6 +23,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
+/**
+ * Детектор аномалий Ethereum-транзакций: подозрительный объём, высокая частота и взаимодействие с миксером.
+ */
 public class AnomalyDetector implements AutoCloseable {
 
     private static final Logger log = Logger.getLogger(AnomalyDetector.class);
@@ -31,6 +34,13 @@ public class AnomalyDetector implements AutoCloseable {
     private final IQueryProvider<Anomaly> anomalyProvider;
     private final EthereumConfig config;
 
+    /**
+     * Создаёт экземпляр класса AnomalyDetector с заданными значениями полей.
+     *
+     * @param transactionProvider провайдер транзакций
+     * @param anomalyProvider провайдер аномалий
+     * @param config конфигурация
+     */
     public AnomalyDetector(IQueryProvider<Transaction> transactionProvider,
                            IQueryProvider<Anomaly> anomalyProvider,
                            EthereumConfig config) {
@@ -40,10 +50,23 @@ public class AnomalyDetector implements AutoCloseable {
         log.debug("AnomalyDetector[1]: created.");
     }
 
+    /**
+     * Создаёт детектор аномалий с подключением к БД по настройкам по умолчанию.
+     *
+     * @param ethConfig конфигурация Ethereum и параметров анализа аномалий
+     * @return созданный детектор аномалий.
+     */
     public static AnomalyDetector create(EthereumConfig ethConfig) {
         return create(ethConfig, DatabaseConfig.load());
     }
 
+    /**
+     * Создаёт детектор аномалий с подключением к указанной реляционной БД.
+     *
+     * @param ethConfig конфигурация Ethereum и параметров анализа аномалий
+     * @param dbConfig конфигурация подключения к реляционной БД
+     * @return созданный детектор аномалий.
+     */
     public static AnomalyDetector create(EthereumConfig ethConfig, DatabaseConfig dbConfig) {
         if (ethConfig == null) {
             log.error("create[1]: error - ethereum config cannot be null.");
@@ -63,6 +86,11 @@ public class AnomalyDetector implements AutoCloseable {
         return new AnomalyDetector(transactionProvider, anomalyProvider, ethConfig);
     }
 
+    /**
+     * Запускает все виды анализа аномалий по сохранённым транзакциям.
+     *
+     * @return результат операции со списком обнаруженных аномалий.
+     */
     public OperationResult<List<Anomaly>> detect() {
         log.info("detect[1]: started.");
         try {
@@ -79,6 +107,11 @@ public class AnomalyDetector implements AutoCloseable {
         }
     }
 
+    /**
+     * Выявляет транзакции с объёмом перевода выше заданного порога.
+     *
+     * @return результат операции со списком аномалий подозрительного объёма.
+     */
     public OperationResult<List<Anomaly>> detectSuspiciousVolume() {
         log.info("detectSuspiciousVolume[1]: started.");
         try {
@@ -92,6 +125,11 @@ public class AnomalyDetector implements AutoCloseable {
         }
     }
 
+    /**
+     * Выявляет адреса с частотой транзакций выше порога за заданное временное окно.
+     *
+     * @return результат операции со списком аномалий высокой частоты.
+     */
     public OperationResult<List<Anomaly>> detectHighFrequency() {
         log.info("detectHighFrequency[1]: started.");
         try {
@@ -105,6 +143,11 @@ public class AnomalyDetector implements AutoCloseable {
         }
     }
 
+    /**
+     * Выявляет транзакции, взаимодействующие с адресами-миксерами.
+     *
+     * @return результат операции со списком аномалий взаимодействия с миксером.
+     */
     public OperationResult<List<Anomaly>> detectMixerInteractions() {
         log.info("detectMixerInteractions[1]: started.");
         try {
@@ -118,6 +161,11 @@ public class AnomalyDetector implements AutoCloseable {
         }
     }
 
+    /**
+     * Выполняет все проверки аномалий и сохраняет новые аномалии в источник данных.
+     *
+     * @return результат операции со списком новых сохранённых аномалий.
+     */
     public OperationResult<List<Anomaly>> detectAndSave() {
         log.info("detectAndSave[1]: started.");
         OperationResult<List<Anomaly>> detection = detect();
@@ -148,6 +196,9 @@ public class AnomalyDetector implements AutoCloseable {
         }
     }
 
+    /**
+     * Закрывает провайдеры данных детектора аномалий.
+     */
     @Override
     public void close() {
         closeQuietly(transactionProvider);

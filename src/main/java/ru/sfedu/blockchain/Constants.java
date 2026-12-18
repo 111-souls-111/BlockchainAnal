@@ -1,5 +1,8 @@
 package ru.sfedu.blockchain;
 
+/**
+ * Константы имён JVM-свойств, ключей конфигурации и значений по умолчанию.
+ */
 public final class Constants {
 
     public static final String CONFIG_PATH_PROPERTY = "blockchain.config.path";

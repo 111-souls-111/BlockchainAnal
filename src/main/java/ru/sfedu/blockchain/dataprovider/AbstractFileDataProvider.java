@@ -11,6 +11,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+/**
+ * Базовый файловый провайдер данных с CRUD-операциями.
+ */
 public abstract class AbstractFileDataProvider<T extends BaseEntity> implements IDataProvider<T> {
 
     private static final Logger log = Logger.getLogger(AbstractFileDataProvider.class);
@@ -18,6 +21,12 @@ public abstract class AbstractFileDataProvider<T extends BaseEntity> implements 
     protected final Class<T> entityClass;
     protected final Path file;
 
+    /**
+     * Создаёт экземпляр класса AbstractFileDataProvider с заданными значениями полей.
+     *
+     * @param entityClass класс сущности
+     * @param file путь к файлу источника данных
+     */
     protected AbstractFileDataProvider(Class<T> entityClass, Path file) {
         if (entityClass == null) {
             log.error("AbstractFileDataProvider[1]: error - entity class cannot be null.");
@@ -31,10 +40,23 @@ public abstract class AbstractFileDataProvider<T extends BaseEntity> implements 
         this.file = file;
     }
 
+    /**
+     * Читает все записи из файла источника данных.
+     *
+     * @return список записей файла.
+     */
     protected abstract List<T> readAll();
 
+    /**
+     * Полностью перезаписывает файл источника данных указанными записями.
+     *
+     * @param records список записей для сохранения
+     */
     protected abstract void writeAll(List<T> records);
 
+    /**
+     * Инициализирует источник данных: готовит каталог, файл или структуру таблицы.
+     */
     @Override
     public void initDataSource() {
         log.debug("initDataSource[1]: initializing " + file);
@@ -53,6 +75,12 @@ public abstract class AbstractFileDataProvider<T extends BaseEntity> implements 
         }
     }
 
+    /**
+     * Сохраняет запись в источнике данных: обновляет существующую или создаёт новую.
+     *
+     * @param record сохраняемая запись
+     * @return сохранённая запись с присвоенным идентификатором.
+     */
     @Override
     public synchronized T saveRecord(T record) {
         log.debug("saveRecord[1]: saving record: " + record);
@@ -84,6 +112,12 @@ public abstract class AbstractFileDataProvider<T extends BaseEntity> implements 
         return record;
     }
 
+    /**
+     * Удаляет запись из источника данных.
+     *
+     * @param record удаляемая запись
+     * @return true, если запись была найдена и удалена.
+     */
     @Override
     public synchronized boolean deleteRecord(T record) {
         log.debug("deleteRecord[1]: deleting record: " + record);
@@ -105,6 +139,12 @@ public abstract class AbstractFileDataProvider<T extends BaseEntity> implements 
         return removed;
     }
 
+    /**
+     * Находит запись по идентификатору.
+     *
+     * @param id идентификатор записи
+     * @return Optional с найденной записью или пустой Optional, если запись не найдена.
+     */
     @Override
     public Optional<T> getRecordById(long id) {
         log.debug("getRecordById[1]: searching id=" + id);
@@ -115,6 +155,11 @@ public abstract class AbstractFileDataProvider<T extends BaseEntity> implements 
         return result;
     }
 
+    /**
+     * Возвращает все записи источника данных.
+     *
+     * @return список всех записей.
+     */
     @Override
     public List<T> findAll() {
         List<T> records = readAll();
@@ -122,11 +167,20 @@ public abstract class AbstractFileDataProvider<T extends BaseEntity> implements 
         return records;
     }
 
+    /**
+     * Освобождает выделенные ресурсы компонента (потоки, подключения, провайдеры).
+     */
     @Override
     public void close() {
         log.debug("close[1]: data source " + file + " is closed.");
     }
 
+    /**
+     * Вычисляет следующий свободный идентификатор для списка записей.
+     *
+     * @param records текущие записи файла
+     * @return следующий идентификатор (максимальный существующий плюс единица).
+     */
     protected long nextId(List<T> records) {
         return records.stream()
                 .map(BaseEntity::getId)

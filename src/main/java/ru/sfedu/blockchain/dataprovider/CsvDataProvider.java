@@ -23,6 +23,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 
+/**
+ * Файловый провайдер данных в формате CSV.
+ */
 public class CsvDataProvider<T extends BaseEntity> extends AbstractFileDataProvider<T> {
 
     private static final Logger log = Logger.getLogger(CsvDataProvider.class);
@@ -30,6 +33,12 @@ public class CsvDataProvider<T extends BaseEntity> extends AbstractFileDataProvi
     private final Map<String, PropertyDescriptor> properties;
     private final List<String> columns;
 
+    /**
+     * Создаёт экземпляр класса CsvDataProvider с заданными значениями полей.
+     *
+     * @param entityClass класс сущности
+     * @param file путь к файлу источника данных
+     */
     public CsvDataProvider(Class<T> entityClass, Path file) {
         super(entityClass, file);
         this.properties = loadProperties(entityClass);
@@ -54,12 +63,20 @@ public class CsvDataProvider<T extends BaseEntity> extends AbstractFileDataProvi
         }
     }
 
+    /**
+     * Инициализирует источник данных: готовит каталог, файл или структуру таблицы.
+     */
     @Override
     public synchronized void initDataSource() {
         super.initDataSource();
         log.debug("CsvDataProvider[3]: data source ready: " + file);
     }
 
+    /**
+     * Читает все записи из файла источника данных.
+     *
+     * @return список записей файла.
+     */
     @Override
     protected List<T> readAll() {
         if (!Files.exists(file)) {
@@ -87,6 +104,11 @@ public class CsvDataProvider<T extends BaseEntity> extends AbstractFileDataProvi
         }
     }
 
+    /**
+     * Полностью перезаписывает файл источника данных указанными записями.
+     *
+     * @param records список записей для сохранения
+     */
     @Override
     protected void writeAll(List<T> records) {
         try (Writer writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8);

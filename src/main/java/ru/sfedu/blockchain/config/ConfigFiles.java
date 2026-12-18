@@ -9,6 +9,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
+/**
+ * Поиск и чтение файлов конфигурации в файловой системе и classpath.
+ */
 final class ConfigFiles {
 
     private ConfigFiles() {

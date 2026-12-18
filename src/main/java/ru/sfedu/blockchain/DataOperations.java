@@ -10,10 +10,20 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+/**
+ * Обобщённые операции над коллекциями с использованием Stream API.
+ */
 public class DataOperations {
 
     private static final Logger log = Logger.getLogger(DataOperations.class);
 
+    /**
+     * Ищет первый элемент списка, удовлетворяющий заданному условию.
+     *
+     * @param list исходный список элементов
+     * @param predicate условие отбора элемента
+     * @return Optional с найденным элементом или пустой Optional, если элемент не найден.
+     */
     public static <T> Optional<T> findInList(List<T> list, Predicate<T> predicate) {
         log.debug("findInList[1]: started searching. List size = " + (list != null ? list.size() : "null"));
         if (predicate == null) {
@@ -37,6 +47,14 @@ public class DataOperations {
         return result;
     }
 
+    /**
+     * Преобразует список элементов в карту по заданным функциям ключа и значения.
+     *
+     * @param list исходный список элементов
+     * @param keyMapper функция вычисления ключа карты
+     * @param valueMapper функция вычисления значения карты
+     * @return карта, собранная из элементов списка.
+     */
     public static <T, K, V> Map<K, V> convertListToMap(List<T> list,
                                                       Function<T, K> keyMapper,
                                                       Function<T, V> valueMapper) {

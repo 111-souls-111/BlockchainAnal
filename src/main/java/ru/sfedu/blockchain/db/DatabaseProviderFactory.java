@@ -8,6 +8,9 @@ import ru.sfedu.blockchain.history.HistoryRecorder;
 
 import java.sql.Connection;
 
+/**
+ * Фабрика JDBC-провайдеров и провайдеров запросов.
+ */
 public final class DatabaseProviderFactory {
 
     private static final Logger log = Logger.getLogger(DatabaseProviderFactory.class);
@@ -15,15 +18,36 @@ public final class DatabaseProviderFactory {
     private DatabaseProviderFactory() {
     }
 
+    /**
+     * Создаёт JDBC-провайдер данных для сущности с конфигурацией БД по умолчанию.
+     *
+     * @param entityClass класс сущности
+     * @return экземпляр JDBC-провайдера данных.
+     */
     public static <T extends BaseEntity> IDataProvider<T> create(Class<T> entityClass) {
         return create(DatabaseConfig.load(), entityClass, null);
     }
 
+    /**
+     * Создаёт JDBC-провайдер данных для сущности по заданной конфигурации БД.
+     *
+     * @param config конфигурация подключения к БД
+     * @param entityClass класс сущности
+     * @return экземпляр JDBC-провайдера данных.
+     */
     public static <T extends BaseEntity> IDataProvider<T> create(DatabaseConfig config,
                                                                  Class<T> entityClass) {
         return create(config, entityClass, null);
     }
 
+    /**
+     * Создаёт JDBC-провайдер данных с записью истории изменений.
+     *
+     * @param config конфигурация подключения к БД
+     * @param entityClass класс сущности
+     * @param recorder регистратор истории изменений
+     * @return провайдер данных, обёрнутый в HistoryAwareDataProvider при наличии регистратора.
+     */
     public static <T extends BaseEntity> IDataProvider<T> create(DatabaseConfig config,
                                                                  Class<T> entityClass,
                                                                  HistoryRecorder recorder) {
@@ -48,10 +72,23 @@ public final class DatabaseProviderFactory {
         return provider;
     }
 
+    /**
+     * Создаёт провайдер запросов к БД для сущности с конфигурацией по умолчанию.
+     *
+     * @param entityClass класс сущности
+     * @return экземпляр провайдера запросов.
+     */
     public static <T extends BaseEntity> IQueryProvider<T> createQuery(Class<T> entityClass) {
         return createQuery(DatabaseConfig.load(), entityClass);
     }
 
+    /**
+     * Создаёт провайдер запросов к БД для сущности по заданной конфигурации.
+     *
+     * @param config конфигурация подключения к БД
+     * @param entityClass класс сущности
+     * @return экземпляр провайдера запросов.
+     */
     public static <T extends BaseEntity> IQueryProvider<T> createQuery(DatabaseConfig config,
                                                                       Class<T> entityClass) {
         log.debug("createQuery[1]: creating query provider for "

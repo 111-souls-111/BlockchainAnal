@@ -19,6 +19,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
+/**
+ * HTTP-клиент Ethereum JSON-RPC.
+ */
 public class EthereumRpcClient implements IEthereumRpcClient {
 
     private static final Logger log = Logger.getLogger(EthereumRpcClient.class);
@@ -29,6 +32,11 @@ public class EthereumRpcClient implements IEthereumRpcClient {
     private final HttpClient httpClient;
     private final AtomicLong requestId = new AtomicLong();
 
+    /**
+     * Создаёт экземпляр класса EthereumRpcClient с заданными значениями полей.
+     *
+     * @param config конфигурация
+     */
     public EthereumRpcClient(EthereumConfig config) {
         if (config == null) {
             log.error("EthereumRpcClient[1]: error - ethereum config cannot be null.");
@@ -42,6 +50,11 @@ public class EthereumRpcClient implements IEthereumRpcClient {
         log.debug("EthereumRpcClient[2]: created for " + config.getRpcUrl());
     }
 
+    /**
+     * Запрашивает идентификатор сети Ethereum методом eth_chainId.
+     *
+     * @return идентификатор сети.
+     */
     @Override
     public long getChainId() {
         log.debug("getChainId[1]: requesting chain id.");
@@ -51,6 +64,11 @@ public class EthereumRpcClient implements IEthereumRpcClient {
         return chainId;
     }
 
+    /**
+     * Запрашивает номер последнего блока сети методом eth_blockNumber.
+     *
+     * @return номер последнего блока.
+     */
     @Override
     public long getBlockNumber() {
         log.debug("getBlockNumber[1]: requesting latest block number.");
@@ -60,6 +78,13 @@ public class EthereumRpcClient implements IEthereumRpcClient {
         return blockNumber;
     }
 
+    /**
+     * Загружает блок по номеру методом eth_getBlockByNumber.
+     *
+     * @param blockNumber номер запрашиваемого блока
+     * @param fullTransactions true — загружать полные транзакции, false — только хэши
+     * @return Optional с JSON-узлом блока или пустой Optional, если блок не найден.
+     */
     @Override
     public Optional<JsonNode> getBlockByNumber(long blockNumber, boolean fullTransactions) {
         log.debug("getBlockByNumber[1]: block=" + blockNumber + ", fullTransactions=" + fullTransactions);
@@ -80,6 +105,13 @@ public class EthereumRpcClient implements IEthereumRpcClient {
         return Optional.of(result);
     }
 
+    /**
+     * Загружает блок по хэшу методом eth_getBlockByHash.
+     *
+     * @param blockHash хэш блока
+     * @param fullTransactions true — загружать полные транзакции, false — только хэши
+     * @return Optional с JSON-узлом блока или пустой Optional, если блок не найден.
+     */
     @Override
     public Optional<JsonNode> getBlockByHash(String blockHash, boolean fullTransactions) {
         log.debug("getBlockByHash[1]: hash=" + blockHash + ", fullTransactions=" + fullTransactions);
@@ -100,6 +132,12 @@ public class EthereumRpcClient implements IEthereumRpcClient {
         return Optional.of(result);
     }
 
+    /**
+     * Загружает квитанцию транзакции методом eth_getTransactionReceipt.
+     *
+     * @param transactionHash хэш транзакции
+     * @return Optional с JSON-узлом квитанции или пустой Optional.
+     */
     @Override
     public Optional<JsonNode> getTransactionReceipt(String transactionHash) {
         log.debug("getTransactionReceipt[1]: transaction=" + transactionHash);
@@ -119,6 +157,14 @@ public class EthereumRpcClient implements IEthereumRpcClient {
         return Optional.of(result);
     }
 
+    /**
+     * Загружает логи событий в диапазоне блоков методом eth_getLogs.
+     *
+     * @param fromBlock начальный номер блока включительно
+     * @param toBlock конечный номер блока включительно
+     * @param address адрес контракта для фильтрации или null
+     * @return список JSON-узлов логов.
+     */
     @Override
     public List<JsonNode> getLogs(long fromBlock, long toBlock, String address) {
         log.debug("getLogs[1]: blocks " + fromBlock + ".." + toBlock + ", address=" + address);

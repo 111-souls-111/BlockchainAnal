@@ -8,6 +8,9 @@ import ru.sfedu.blockchain.history.HistoryRecorder;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Декоратор провайдера, записывающий изменения в историю.
+ */
 public class HistoryAwareDataProvider<T extends BaseEntity> implements IDataProvider<T> {
 
     private static final Logger log = Logger.getLogger(HistoryAwareDataProvider.class);
@@ -15,6 +18,12 @@ public class HistoryAwareDataProvider<T extends BaseEntity> implements IDataProv
     private final IDataProvider<T> delegate;
     private final HistoryRecorder recorder;
 
+    /**
+     * Создаёт экземпляр класса HistoryAwareDataProvider с заданными значениями полей.
+     *
+     * @param delegate декорируемый провайдер
+     * @param recorder регистратор истории изменений
+     */
     public HistoryAwareDataProvider(IDataProvider<T> delegate, HistoryRecorder recorder) {
         if (delegate == null) {
             log.error("HistoryAwareDataProvider[1]: error - delegate cannot be null.");
@@ -28,11 +37,20 @@ public class HistoryAwareDataProvider<T extends BaseEntity> implements IDataProv
         this.recorder = recorder;
     }
 
+    /**
+     * Инициализирует источник данных: готовит каталог, файл или структуру таблицы.
+     */
     @Override
     public void initDataSource() {
         delegate.initDataSource();
     }
 
+    /**
+     * Сохраняет запись в источнике данных: обновляет существующую или создаёт новую.
+     *
+     * @param record сохраняемая запись
+     * @return сохранённая запись с присвоенным идентификатором.
+     */
     @Override
     public T saveRecord(T record) {
         log.debug("saveRecord[1]: saving record with history: " + record);
@@ -48,6 +66,12 @@ public class HistoryAwareDataProvider<T extends BaseEntity> implements IDataProv
         }
     }
 
+    /**
+     * Удаляет запись из источника данных.
+     *
+     * @param record удаляемая запись
+     * @return true, если запись была найдена и удалена.
+     */
     @Override
     public boolean deleteRecord(T record) {
         log.debug("deleteRecord[1]: deleting record with history: " + record);
@@ -65,16 +89,30 @@ public class HistoryAwareDataProvider<T extends BaseEntity> implements IDataProv
         }
     }
 
+    /**
+     * Находит запись по идентификатору.
+     *
+     * @param id идентификатор записи
+     * @return Optional с найденной записью или пустой Optional, если запись не найдена.
+     */
     @Override
     public Optional<T> getRecordById(long id) {
         return delegate.getRecordById(id);
     }
 
+    /**
+     * Возвращает все записи источника данных.
+     *
+     * @return список всех записей.
+     */
     @Override
     public List<T> findAll() {
         return delegate.findAll();
     }
 
+    /**
+     * Освобождает выделенные ресурсы компонента (потоки, подключения, провайдеры).
+     */
     @Override
     public void close() {
         delegate.close();
