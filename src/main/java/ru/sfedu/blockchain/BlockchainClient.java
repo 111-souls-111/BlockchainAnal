@@ -14,6 +14,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
+/**
+ * Фасад прикладного API: поиск блока по хэшу через Ethereum JSON-RPC и операции чтения файлов через
+ * FileService.
+ */
 public class BlockchainClient {
 
     private static final Logger log = Logger.getLogger(BlockchainClient.class);
@@ -24,14 +28,29 @@ public class BlockchainClient {
     private final IEthereumRpcClient rpcClient;
     private final EthereumMapper mapper;
 
+    /**
+     * Создаёт пустой экземпляр класса BlockchainClient.
+     */
     public BlockchainClient() {
         this(new FileService());
     }
 
+    /**
+     * Создаёт экземпляр класса BlockchainClient с заданными значениями полей.
+     *
+     * @param fileService сервис чтения файлов
+     */
     public BlockchainClient(FileService fileService) {
         this(fileService, null, new EthereumMapper());
     }
 
+    /**
+     * Создаёт экземпляр класса BlockchainClient с заданными значениями полей.
+     *
+     * @param fileService сервис чтения файлов
+     * @param rpcClient клиент Ethereum JSON-RPC
+     * @param mapper маппер Ethereum
+     */
     public BlockchainClient(FileService fileService,
                             IEthereumRpcClient rpcClient,
                             EthereumMapper mapper) {
@@ -62,6 +81,12 @@ public class BlockchainClient {
         log.info("Test INFO logging.");
     }
 
+    /**
+     * Находит блок Ethereum по его хэшу через Ethereum JSON-RPC.
+     *
+     * @param hash хэш блока в hex-формате с префиксом 0x
+     * @return результат операции с найденным блоком или сообщением об ошибке.
+     */
     public OperationResult<Block> findBlockByHash(String hash) {
         log.info("findBlockByHash[1]: started with hash=" + hash);
         if (hash == null || !BLOCK_HASH_PATTERN.matcher(hash).matches()) {
@@ -86,6 +111,12 @@ public class BlockchainClient {
         }
     }
 
+    /**
+     * Читает файл через FileService и оборачивает список строк в результат операции.
+     *
+     * @param fileName имя или путь к читаемому файлу
+     * @return результат операции со списком строк файла.
+     */
     public OperationResult<List<String>> uploadFile(String fileName) {
         log.info("uploadFile[1]: uploading file " + fileName);
         try {
@@ -98,6 +129,12 @@ public class BlockchainClient {
         }
     }
 
+    /**
+     * Подсчитывает записи в файле через FileService и возвращает результат операции.
+     *
+     * @param fileName имя или путь к читаемому файлу
+     * @return результат операции с количеством записей.
+     */
     public OperationResult<Integer> countRecords(String fileName) {
         log.info("countRecords[1]: counting records in " + fileName);
         try {

@@ -5,11 +5,20 @@ import java.math.BigInteger;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 
+/**
+ * Утилиты преобразования hex-значений Ethereum.
+ */
 public final class EthereumHex {
 
     private EthereumHex() {
     }
 
+    /**
+     * Преобразует hex-строку Ethereum в целое число.
+     *
+     * @param hex hex-строка с префиксом 0x или без него
+     * @return числовое значение.
+     */
     public static long toLong(String hex) {
         if (hex == null || hex.isBlank()) {
             throw new RpcException("Hex value cannot be null or empty");
@@ -21,6 +30,12 @@ public final class EthereumHex {
         }
     }
 
+    /**
+     * Преобразует hex-строку Ethereum в вещественное число BigDecimal.
+     *
+     * @param hex hex-строка с префиксом 0x или без него
+     * @return числовое значение.
+     */
     public static BigDecimal toBigDecimal(String hex) {
         if (hex == null || hex.isBlank()) {
             throw new RpcException("Hex value cannot be null or empty");
@@ -32,11 +47,23 @@ public final class EthereumHex {
         }
     }
 
+    /**
+     * Преобразует hex-метку времени Unix в дату и время.
+     *
+     * @param hex hex-строка с меткой времени
+     * @return дата и время, соответствующие метке.
+     */
     public static LocalDateTime toDateTime(String hex) {
         return LocalDateTime.ofInstant(
                 java.time.Instant.ofEpochSecond(toLong(hex)), ZoneOffset.UTC);
     }
 
+    /**
+     * Извлекает адрес Ethereum из 32-байтного topic лога.
+     *
+     * @param topic hex-значение topic (32 байта)
+     * @return адрес в формате 0x с 40 hex-цифрами.
+     */
     public static String toAddress(String topic) {
         if (topic == null || topic.isBlank()) {
             throw new RpcException("Topic cannot be null or empty");
@@ -48,6 +75,12 @@ public final class EthereumHex {
         return "0x" + value.substring(value.length() - 40);
     }
 
+    /**
+     * Преобразует целое число в hex-строку Ethereum.
+     *
+     * @param value преобразуемое целое значение
+     * @return hex-представление числа.
+     */
     public static String fromLong(long value) {
         if (value < 0) {
             throw new RpcException("Value cannot be negative: " + value);

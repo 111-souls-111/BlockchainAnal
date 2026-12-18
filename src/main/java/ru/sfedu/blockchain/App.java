@@ -43,6 +43,10 @@ import java.util.OptionalLong;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+/**
+ * Точка входа CLI-приложения BlockchainAnal: разбирает аргументы, выбирает провайдер и команду, выводит
+ * результат в табличном или JSON-формате.
+ */
 public class App {
 
     private static final Logger log = Logger.getLogger(App.class);
@@ -63,14 +67,32 @@ public class App {
     private EthereumConfig loadedEthConfig;
     private OutputFormat outputFormat = OutputFormat.TABLE;
 
+    /**
+     * Создаёт пустой экземпляр класса App.
+     */
     public App() {
         this(null, null, null, null);
     }
 
+    /**
+     * Создаёт экземпляр класса App с заданными значениями полей.
+     *
+     * @param service сервисный слой BlockchainAnal
+     * @param rpcClient клиент Ethereum JSON-RPC
+     * @param mapper маппер Ethereum
+     */
     public App(IBlockchainService service, IEthereumRpcClient rpcClient, EthereumMapper mapper) {
         this(service, rpcClient, mapper, null);
     }
 
+    /**
+     * Создаёт экземпляр класса App с заданными значениями полей.
+     *
+     * @param service сервисный слой BlockchainAnal
+     * @param rpcClient клиент Ethereum JSON-RPC
+     * @param mapper маппер Ethereum
+     * @param ethConfig конфигурация Ethereum
+     */
     public App(IBlockchainService service, IEthereumRpcClient rpcClient,
                EthereumMapper mapper, EthereumConfig ethConfig) {
         this.injectedService = service;
@@ -79,10 +101,21 @@ public class App {
         this.injectedEthConfig = ethConfig;
     }
 
+    /**
+     * Запускает CLI-приложение BlockchainAnal и завершает процесс с кодом возврата.
+     *
+     * @param args аргументы командной строки
+     */
     public static void main(String[] args) {
         System.exit(new App().run(args));
     }
 
+    /**
+     * Выполняет CLI-команду: разбирает аргументы, подключает провайдер данных и выводит результат.
+     *
+     * @param rawArguments исходные аргументы командной строки
+     * @return код возврата процесса (0 — успех, 1 — ошибка выполнения, 2 — ошибка аргументов).
+     */
     public int run(String[] rawArguments) {
         CliArguments arguments;
         try {

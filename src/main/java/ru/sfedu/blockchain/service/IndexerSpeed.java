@@ -1,5 +1,8 @@
 package ru.sfedu.blockchain.service;
 
+/**
+ * Метрики скорости индексации и оценка оставшегося времени.
+ */
 public class IndexerSpeed {
 
     private final long blocksIndexed;
@@ -12,6 +15,19 @@ public class IndexerSpeed {
     private final long blocksRemaining;
     private final long estimatedRemainingSeconds;
 
+    /**
+     * Создаёт экземпляр класса IndexerSpeed с заданными значениями полей.
+     *
+     * @param blocksIndexed количество проиндексированных блоков
+     * @param transactionsIndexed количество проиндексированных транзакций
+     * @param tokenTransfersIndexed количество проиндексированных переводов токенов
+     * @param elapsedMillis длительность анализируемого периода в миллисекундах
+     * @param blocksPerSecond скорость индексации блоков в секунду
+     * @param lastProcessedBlock номер последнего обработанного блока
+     * @param chainHead номер последнего блока в сети
+     * @param blocksRemaining количество оставшихся блоков
+     * @param estimatedRemainingSeconds оценка оставшегося времени в секундах
+     */
     public IndexerSpeed(long blocksIndexed,
                         long transactionsIndexed,
                         long tokenTransfersIndexed,
@@ -51,42 +67,92 @@ public class IndexerSpeed {
         this.estimatedRemainingSeconds = estimatedRemainingSeconds;
     }
 
+    /**
+     * Возвращает количество проиндексированных блоков.
+     *
+     * @return Количество проиндексированных блоков.
+     */
     public long getBlocksIndexed() {
         return blocksIndexed;
     }
 
+    /**
+     * Возвращает количество проиндексированных транзакций.
+     *
+     * @return Количество проиндексированных транзакций.
+     */
     public long getTransactionsIndexed() {
         return transactionsIndexed;
     }
 
+    /**
+     * Возвращает количество проиндексированных переводов токенов.
+     *
+     * @return Количество проиндексированных переводов токенов.
+     */
     public long getTokenTransfersIndexed() {
         return tokenTransfersIndexed;
     }
 
+    /**
+     * Возвращает длительность анализируемого периода в миллисекундах.
+     *
+     * @return Длительность анализируемого периода в миллисекундах.
+     */
     public long getElapsedMillis() {
         return elapsedMillis;
     }
 
+    /**
+     * Возвращает скорость индексации блоков в секунду.
+     *
+     * @return Скорость индексации блоков в секунду.
+     */
     public double getBlocksPerSecond() {
         return blocksPerSecond;
     }
 
+    /**
+     * Возвращает номер последнего обработанного блока.
+     *
+     * @return Номер последнего обработанного блока.
+     */
     public long getLastProcessedBlock() {
         return lastProcessedBlock;
     }
 
+    /**
+     * Возвращает номер последнего блока в сети.
+     *
+     * @return Номер последнего блока в сети.
+     */
     public long getChainHead() {
         return chainHead;
     }
 
+    /**
+     * Возвращает количество оставшихся блоков.
+     *
+     * @return Количество оставшихся блоков.
+     */
     public long getBlocksRemaining() {
         return blocksRemaining;
     }
 
+    /**
+     * Возвращает оценка оставшегося времени в секундах.
+     *
+     * @return Оценка оставшегося времени в секундах.
+     */
     public long getEstimatedRemainingSeconds() {
         return estimatedRemainingSeconds;
     }
 
+    /**
+     * Возвращает строковое представление объекта.
+     *
+     * @return строковое представление объекта.
+     */
     @Override
     public String toString() {
         return "IndexerSpeed{blocksIndexed=" + blocksIndexed

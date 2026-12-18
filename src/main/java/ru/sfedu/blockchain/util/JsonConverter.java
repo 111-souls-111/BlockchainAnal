@@ -17,6 +17,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+/**
+ * Преобразование объектов в JSON/Map и обратно с поддержкой Optional.
+ */
 public final class JsonConverter {
 
     private static final Logger log = Logger.getLogger(JsonConverter.class);
@@ -50,6 +53,12 @@ public final class JsonConverter {
                 .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     }
 
+    /**
+     * Преобразует Java-объект в карту полей и значений.
+     *
+     * @param object преобразуемый объект
+     * @return карта полей объекта.
+     */
     public static Map<String, Object> objectToMap(Object object) {
         log.debug("objectToMap[1]: converting object: "
                 + (object != null ? object.getClass().getSimpleName() : "null"));
@@ -68,6 +77,12 @@ public final class JsonConverter {
         }
     }
 
+    /**
+     * Сериализует объект в JSON-строку.
+     *
+     * @param object сериализуемый объект
+     * @return JSON-представление объекта.
+     */
     public static String objectToJson(Object object) {
         log.debug("objectToJson[1]: converting object: "
                 + (object != null ? object.getClass().getSimpleName() : "null"));
@@ -85,6 +100,13 @@ public final class JsonConverter {
         }
     }
 
+    /**
+     * Десериализует JSON-строку в объект указанного класса.
+     *
+     * @param json JSON-строка
+     * @param type целевой класс объекта
+     * @return созданный объект.
+     */
     public static <T> T jsonToObject(String json, Class<T> type) {
         log.debug("jsonToObject[1]: converting to " + (type != null ? type.getSimpleName() : "null"));
         if (json == null || json.isBlank()) {
@@ -105,6 +127,13 @@ public final class JsonConverter {
         }
     }
 
+    /**
+     * Преобразует список карт полей в список объектов указанного класса.
+     *
+     * @param maps список карт полей
+     * @param type целевой класс элементов
+     * @return список объектов.
+     */
     public static <T> List<T> jsonArrayToObjectList(List<Map<String, Object>> maps, Class<T> type) {
         log.debug("jsonArrayToObjectList[1]: converting list of maps. Size = "
                 + (maps != null ? maps.size() : "null"));
@@ -128,6 +157,13 @@ public final class JsonConverter {
         }
     }
 
+    /**
+     * Десериализует JSON-массив в список объектов указанного класса.
+     *
+     * @param json JSON-строка с массивом
+     * @param type целевой класс элементов
+     * @return список объектов.
+     */
     public static <T> List<T> jsonArrayToObjectList(String json, Class<T> type) {
         log.debug("jsonArrayToObjectList[6]: converting JSON array to "
                 + (type != null ? type.getSimpleName() : "null"));

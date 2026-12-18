@@ -13,10 +13,20 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Чтение файлов и подсчёт записей.
+ */
 public class FileService {
 
     private static final Logger log = Logger.getLogger(FileService.class);
 
+    /**
+     * Читает текстовый файл и возвращает его содержимое в виде списка строк.
+     *
+     * @param fileName имя или путь к читаемому файлу
+     * @return список строк файла.
+     * @throws MyException если файл не найден, недопустим или не может быть прочитан
+     */
     public List<String> uploadFile(String fileName) throws MyException {
         log.debug("uploadFile[1]: started. fileName=" + fileName);
         Path path = resolvePath(fileName);
@@ -38,6 +48,13 @@ public class FileService {
         return content;
     }
 
+    /**
+     * Подсчитывает количество записей (непустых строк) в текстовом файле.
+     *
+     * @param fileName имя или путь к читаемому файлу
+     * @return количество записей в файле.
+     * @throws MyException если файл не найден, недопустим или не может быть прочитан
+     */
     public int countRecords(String fileName) throws MyException {
         log.debug("countRecords[1]: started. fileName=" + fileName);
         List<String> content = uploadFile(fileName);
@@ -48,6 +65,13 @@ public class FileService {
         return records;
     }
 
+    /**
+     * Определяет абсолютный путь к файлу данных по его имени.
+     *
+     * @param fileName имя файла данных
+     * @return путь к файлу.
+     * @throws MyException если файл не найден или путь недопустим
+     */
     public Path resolvePath(String fileName) throws MyException {
         log.debug("resolvePath[1]: started. fileName=" + fileName);
         if (fileName == null || fileName.isBlank()) {

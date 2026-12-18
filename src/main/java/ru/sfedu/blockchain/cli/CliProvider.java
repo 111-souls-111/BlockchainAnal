@@ -2,6 +2,9 @@ package ru.sfedu.blockchain.cli;
 
 import java.util.Locale;
 
+/**
+ * Провайдер данных CLI.
+ */
 public enum CliProvider {
     CSV,
     XML,
@@ -10,6 +13,12 @@ public enum CliProvider {
     SERVICE,
     HISTORY;
 
+    /**
+     * Определяет провайдер данных CLI по имени или алиасу.
+     *
+     * @param value имя провайдера (csv, xml, db, history и другие)
+     * @return провайдер CLI.
+     */
     public static CliProvider parse(String value) {
         if (value == null || value.isBlank()) {
             throw new CliUsageException("Provider is required. Supported: csv, xml, db, eth, service, history");

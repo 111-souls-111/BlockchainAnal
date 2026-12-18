@@ -19,10 +19,19 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Читатель конфигурации в формате XML.
+ */
 public class XmlConfigReader implements IEnvironmentConfigReader {
 
     private static final Logger log = Logger.getLogger(XmlConfigReader.class);
 
+    /**
+     * Читает файл конфигурации окружения и преобразует его в объект EnvironmentConfig.
+     *
+     * @param path путь к файлу конфигурации
+     * @return прочитанная конфигурация окружения.
+     */
     @Override
     public EnvironmentConfig read(String path) {
         log.debug("XmlConfigReader[1]: started reading config from " + path);

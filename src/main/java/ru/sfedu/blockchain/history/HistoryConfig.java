@@ -5,6 +5,9 @@ import ru.sfedu.blockchain.Constants;
 import ru.sfedu.blockchain.config.ConfigReaderFactory;
 import ru.sfedu.blockchain.config.EnvironmentConfig;
 
+/**
+ * Конфигурация подключения к MongoDB для истории изменений.
+ */
 public class HistoryConfig {
 
     private static final Logger log = Logger.getLogger(HistoryConfig.class);
@@ -14,6 +17,9 @@ public class HistoryConfig {
     private String collection;
     private String actor;
 
+    /**
+     * Создаёт пустой экземпляр класса HistoryConfig.
+     */
     public HistoryConfig() {
         this.uri = Constants.DEFAULT_MONGO_URI;
         this.database = Constants.DEFAULT_MONGO_DATABASE;
@@ -21,6 +27,14 @@ public class HistoryConfig {
         this.actor = Constants.DEFAULT_ACTOR;
     }
 
+    /**
+     * Создаёт экземпляр класса HistoryConfig с заданными значениями полей.
+     *
+     * @param uri URI подключения к MongoDB
+     * @param database имя базы данных MongoDB
+     * @param collection имя коллекции истории
+     * @param actor имя автора изменений по умолчанию
+     */
     public HistoryConfig(String uri, String database, String collection, String actor) {
         this.uri = uri;
         this.database = database;
@@ -28,11 +42,22 @@ public class HistoryConfig {
         this.actor = actor;
     }
 
+    /**
+     * Загружает конфигурацию MongoDB из файла окружения или JVM-свойств.
+     *
+     * @return загруженная конфигурация истории.
+     */
     public static HistoryConfig load() {
         String path = System.getProperty(Constants.CONFIG_PATH_PROPERTY, Constants.DEFAULT_PROPERTIES_CONFIG);
         return load(path);
     }
 
+    /**
+     * Загружает конфигурацию MongoDB из указанного файла или JVM-свойств.
+     *
+     * @param configPath путь к файлу конфигурации
+     * @return загруженная конфигурация истории.
+     */
     public static HistoryConfig load(String configPath) {
         log.debug("load[1]: loading history config from " + configPath);
         if (configPath == null || configPath.isBlank()) {
@@ -67,6 +92,9 @@ public class HistoryConfig {
         return fallback;
     }
 
+    /**
+     * Проверяет корректность URI MongoDB, имени базы, коллекции и автора.
+     */
     public void validate() {
         if (uri == null || uri.isBlank()
                 || (!uri.startsWith("mongodb://") && !uri.startsWith("mongodb+srv://"))
@@ -88,15 +116,60 @@ public class HistoryConfig {
         }
     }
 
+    /**
+     * Возвращает URI подключения к MongoDB.
+     *
+     * @return URI подключения к MongoDB.
+     */
     public String getUri() { return uri; }
+    /**
+     * Задаёт URI подключения к MongoDB.
+     *
+     * @param uri URI подключения к MongoDB
+     */
     public void setUri(String uri) { this.uri = uri; }
+    /**
+     * Возвращает имя базы данных MongoDB.
+     *
+     * @return Имя базы данных MongoDB.
+     */
     public String getDatabase() { return database; }
+    /**
+     * Задаёт имя базы данных MongoDB.
+     *
+     * @param database имя базы данных MongoDB
+     */
     public void setDatabase(String database) { this.database = database; }
+    /**
+     * Возвращает имя коллекции истории.
+     *
+     * @return Имя коллекции истории.
+     */
     public String getCollection() { return collection; }
+    /**
+     * Задаёт имя коллекции истории.
+     *
+     * @param collection имя коллекции истории
+     */
     public void setCollection(String collection) { this.collection = collection; }
+    /**
+     * Возвращает имя автора изменений по умолчанию.
+     *
+     * @return Имя автора изменений по умолчанию.
+     */
     public String getActor() { return actor; }
+    /**
+     * Задаёт имя автора изменений по умолчанию.
+     *
+     * @param actor имя автора изменений по умолчанию
+     */
     public void setActor(String actor) { this.actor = actor; }
 
+    /**
+     * Возвращает строковое представление объекта.
+     *
+     * @return строковое представление объекта.
+     */
     @Override
     public String toString() {
         return "HistoryConfig{uri='" + uri + "', database='" + database

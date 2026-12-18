@@ -24,6 +24,9 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
+/**
+ * Универсальный JDBC-провайдер с CRUD-операциями и запросами.
+ */
 public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T> {
 
     private static final Logger log = Logger.getLogger(JdbcDataProvider.class);
@@ -47,10 +50,23 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
     private final String deleteSql;
     private final String createSql;
 
+    /**
+     * Создаёт экземпляр класса JdbcDataProvider с заданными значениями полей.
+     *
+     * @param entityClass класс сущности
+     * @param connection JDBC-соединение с базой данных
+     */
     public JdbcDataProvider(Class<T> entityClass, Connection connection) {
         this(entityClass, connection, true);
     }
 
+    /**
+     * Создаёт экземпляр класса JdbcDataProvider с заданными значениями полей.
+     *
+     * @param entityClass класс сущности
+     * @param connection JDBC-соединение с базой данных
+     * @param ownsConnection признак владения соединением
+     */
     public JdbcDataProvider(Class<T> entityClass, Connection connection, boolean ownsConnection) {
         if (entityClass == null) {
             log.error("JdbcDataProvider[1]: error - entity class cannot be null.");
@@ -103,6 +119,9 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
                 + ", table=" + tableName + ", columns=" + columns);
     }
 
+    /**
+     * Открывает соединение, создаёт таблицу сущности и индексы при необходимости.
+     */
     @Override
     public synchronized void initDataSource() {
         log.debug("initDataSource[1]: initializing table " + tableName);
@@ -117,6 +136,12 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
         }
     }
 
+    /**
+     * Сохраняет запись в источнике данных: обновляет существующую или создаёт новую.
+     *
+     * @param record сохраняемая запись
+     * @return сохранённая запись с присвоенным идентификатором.
+     */
     @Override
     public synchronized T saveRecord(T record) {
         log.debug("saveRecord[1]: saving record: " + record);
@@ -144,6 +169,12 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
         }
     }
 
+    /**
+     * Удаляет запись из источника данных.
+     *
+     * @param record удаляемая запись
+     * @return true, если запись была найдена и удалена.
+     */
     @Override
     public synchronized boolean deleteRecord(T record) {
         log.debug("deleteRecord[1]: deleting record: " + record);
@@ -167,6 +198,12 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
         }
     }
 
+    /**
+     * Находит запись по идентификатору.
+     *
+     * @param id идентификатор записи
+     * @return Optional с найденной записью или пустой Optional, если запись не найдена.
+     */
     @Override
     public Optional<T> getRecordById(long id) {
         log.debug("getRecordById[1]: searching id=" + id);
@@ -188,6 +225,11 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
         }
     }
 
+    /**
+     * Возвращает все записи источника данных.
+     *
+     * @return список всех записей.
+     */
     @Override
     public List<T> findAll() {
         log.debug("findAll[1]: reading all records from " + tableName);
@@ -206,6 +248,13 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
         }
     }
 
+    /**
+     * Находит все записи, у которых значение столбца равно заданному.
+     *
+     * @param column имя столбца или поля сущности
+     * @param value искомое значение
+     * @return список найденных записей.
+     */
     @Override
     public synchronized List<T> findBy(String column, Object value) {
         String resolved = requireColumn(column);
@@ -218,6 +267,13 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
         return records;
     }
 
+    /**
+     * Находит первую запись, у которой значение столбца равно заданному.
+     *
+     * @param column имя столбца или поля сущности
+     * @param value искомое значение
+     * @return Optional с найденной записью или пустой Optional.
+     */
     @Override
     public synchronized Optional<T> findOneBy(String column, Object value) {
         String resolved = requireColumn(column);
@@ -232,6 +288,14 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
         return result;
     }
 
+    /**
+     * Находит записи со значением столбца в заданном диапазоне включительно.
+     *
+     * @param column имя столбца или поля сущности
+     * @param fromInclusive нижняя граница диапазона включительно
+     * @param toInclusive верхняя граница диапазона включительно
+     * @return список записей в диапазоне.
+     */
     @Override
     public synchronized List<T> findBetween(String column, Object fromInclusive, Object toInclusive) {
         String resolved = requireColumn(column);
@@ -251,6 +315,13 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
         return records;
     }
 
+    /**
+     * Проверяет наличие записи с заданным значением столбца.
+     *
+     * @param column имя столбца или поля сущности
+     * @param value проверяемое значение
+     * @return true, если хотя бы одна подходящая запись найдена.
+     */
     @Override
     public synchronized boolean existsBy(String column, Object value) {
         String resolved = requireColumn(column);
@@ -264,6 +335,11 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
         return exists;
     }
 
+    /**
+     * Возвращает общее количество записей.
+     *
+     * @return количество записей.
+     */
     @Override
     public synchronized long count() {
         log.debug("count[1]: counting all records in " + tableName);
@@ -272,6 +348,13 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
         return total;
     }
 
+    /**
+     * Возвращает количество записей с заданным значением столбца.
+     *
+     * @param column имя столбца или поля сущности
+     * @param value значение для подсчёта
+     * @return количество подходящих записей.
+     */
     @Override
     public synchronized long count(String column, Object value) {
         String resolved = requireColumn(column);
@@ -284,6 +367,12 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
         return total;
     }
 
+    /**
+     * Возвращает максимальное значение указанного столбца.
+     *
+     * @param column имя столбца или поля сущности
+     * @return Optional с максимальным значением или пустой Optional, если записей нет.
+     */
     @Override
     public synchronized Optional<Object> max(String column) {
         String resolved = requireColumn(column);
@@ -300,6 +389,9 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
         }
     }
 
+    /**
+     * Закрывает соединение с базой данных, если провайдер является его владельцем.
+     */
     @Override
     public void close() {
         if (!ownsConnection) {

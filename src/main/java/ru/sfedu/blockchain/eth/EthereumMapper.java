@@ -13,6 +13,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Преобразование JSON-ответов Ethereum в сущности предметной области.
+ */
 public class EthereumMapper {
 
     private static final Logger log = Logger.getLogger(EthereumMapper.class);
@@ -20,6 +23,12 @@ public class EthereumMapper {
     public static final String ERC20_TRANSFER_TOPIC =
             "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 
+    /**
+     * Преобразует JSON-узел блока Ethereum в сущность Block.
+     *
+     * @param node JSON-узел ответа eth_getBlockByNumber
+     * @return сущность блока.
+     */
     public Block mapBlock(JsonNode node) {
         requireObject(node, "block");
         Block block = new Block();
@@ -34,6 +43,12 @@ public class EthereumMapper {
         return block;
     }
 
+    /**
+     * Преобразует список транзакций из JSON-узла блока в сущности Transaction.
+     *
+     * @param blockNode JSON-узел блока с массивом transactions
+     * @return список транзакций блока.
+     */
     public List<Transaction> mapTransactions(JsonNode blockNode) {
         requireObject(blockNode, "block");
         List<Transaction> transactions = new ArrayList<>();
@@ -53,6 +68,13 @@ public class EthereumMapper {
         return transactions;
     }
 
+    /**
+     * Преобразует JSON-узел транзакции в сущность Transaction.
+     *
+     * @param node JSON-узел транзакции
+     * @param blockTimestamp временная метка блока для транзакции
+     * @return сущность транзакции.
+     */
     public Transaction mapTransaction(JsonNode node, LocalDateTime blockTimestamp) {
         requireObject(node, "transaction");
         Transaction transaction = new Transaction();
@@ -70,6 +92,12 @@ public class EthereumMapper {
         return transaction;
     }
 
+    /**
+     * Преобразует JSON-логи квитанций в сущности LogEvent.
+     *
+     * @param logs список JSON-узлов логов
+     * @return список событий журнала.
+     */
     public List<LogEvent> mapLogs(List<JsonNode> logs) {
         if (logs == null) {
             log.error("mapLogs[1]: error - logs cannot be null.");
@@ -92,6 +120,12 @@ public class EthereumMapper {
         return events;
     }
 
+    /**
+     * Выделяет переводы токенов ERC-20 и ERC-721 из логов и преобразует их в сущности.
+     *
+     * @param logs список JSON-узлов логов
+     * @return список переводов токенов.
+     */
     public List<TokenTransfer> mapTokenTransfers(List<JsonNode> logs) {
         if (logs == null) {
             log.error("mapTokenTransfers[1]: error - logs cannot be null.");
@@ -115,6 +149,12 @@ public class EthereumMapper {
         return transfers;
     }
 
+    /**
+     * Проверяет, является ли лог событием перевода токена (Transfer).
+     *
+     * @param log JSON-узел лога
+     * @return true, если лог содержит три topic и непустые hex-данные перевода.
+     */
     public boolean isTransferLog(JsonNode log) {
         if (log == null || !log.isObject()) {
             return false;
@@ -132,6 +172,12 @@ public class EthereumMapper {
         return value.startsWith("0x") && value.length() > 2;
     }
 
+    /**
+     * Дополняет транзакцию данными квитанции (статусом выполнения).
+     *
+     * @param transaction транзакция для обновления
+     * @param receipt JSON-узел квитанции транзакции
+     */
     public void applyReceipt(Transaction transaction, JsonNode receipt) {
         if (transaction == null) {
             log.error("applyReceipt[1]: error - transaction cannot be null.");

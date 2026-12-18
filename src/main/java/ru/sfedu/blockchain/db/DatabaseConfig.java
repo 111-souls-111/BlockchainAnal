@@ -5,6 +5,9 @@ import ru.sfedu.blockchain.Constants;
 import ru.sfedu.blockchain.config.ConfigReaderFactory;
 import ru.sfedu.blockchain.config.EnvironmentConfig;
 
+/**
+ * Конфигурация подключения к реляционной базе данных.
+ */
 public class DatabaseConfig {
 
     private static final Logger log = Logger.getLogger(DatabaseConfig.class);
@@ -14,9 +17,20 @@ public class DatabaseConfig {
     private String user;
     private String password;
 
+    /**
+     * Создаёт пустой экземпляр класса DatabaseConfig.
+     */
     public DatabaseConfig() {
     }
 
+    /**
+     * Создаёт экземпляр класса DatabaseConfig с заданными значениями полей.
+     *
+     * @param platform платформа СУБД
+     * @param url URL подключения к базе данных
+     * @param user имя пользователя базы данных
+     * @param password пароль пользователя базы данных
+     */
     public DatabaseConfig(DbPlatform platform, String url, String user, String password) {
         this.platform = platform;
         this.url = url;
@@ -24,11 +38,22 @@ public class DatabaseConfig {
         this.password = password;
     }
 
+    /**
+     * Загружает конфигурацию БД из файла окружения или JVM-свойств.
+     *
+     * @return загруженная конфигурация базы данных.
+     */
     public static DatabaseConfig load() {
         String path = System.getProperty(Constants.CONFIG_PATH_PROPERTY, Constants.DEFAULT_PROPERTIES_CONFIG);
         return load(path);
     }
 
+    /**
+     * Загружает конфигурацию БД из указанного файла или JVM-свойств.
+     *
+     * @param configPath путь к файлу конфигурации
+     * @return загруженная конфигурация базы данных.
+     */
     public static DatabaseConfig load(String configPath) {
         log.debug("load[1]: loading database config from " + configPath);
         if (configPath == null || configPath.isBlank()) {
@@ -66,6 +91,9 @@ public class DatabaseConfig {
         return fallback;
     }
 
+    /**
+     * Проверяет корректность платформы, URL и учётных данных БД.
+     */
     public void validate() {
         if (platform == null) {
             log.error("validate[1]: error - database platform is required.");
@@ -86,38 +114,83 @@ public class DatabaseConfig {
         }
     }
 
+    /**
+     * Возвращает платформа СУБД.
+     *
+     * @return Платформа СУБД.
+     */
     public DbPlatform getPlatform() {
         return platform;
     }
 
+    /**
+     * Задаёт платформа СУБД.
+     *
+     * @param platform платформа СУБД
+     */
     public void setPlatform(DbPlatform platform) {
         this.platform = platform;
     }
 
+    /**
+     * Возвращает URL подключения к базе данных.
+     *
+     * @return URL подключения к базе данных.
+     */
     public String getUrl() {
         return url;
     }
 
+    /**
+     * Задаёт URL подключения к базе данных.
+     *
+     * @param url URL подключения к базе данных
+     */
     public void setUrl(String url) {
         this.url = url;
     }
 
+    /**
+     * Возвращает имя пользователя базы данных.
+     *
+     * @return Имя пользователя базы данных.
+     */
     public String getUser() {
         return user;
     }
 
+    /**
+     * Задаёт имя пользователя базы данных.
+     *
+     * @param user имя пользователя базы данных
+     */
     public void setUser(String user) {
         this.user = user;
     }
 
+    /**
+     * Возвращает пароль пользователя базы данных.
+     *
+     * @return Пароль пользователя базы данных.
+     */
     public String getPassword() {
         return password;
     }
 
+    /**
+     * Задаёт пароль пользователя базы данных.
+     *
+     * @param password пароль пользователя базы данных
+     */
     public void setPassword(String password) {
         this.password = password;
     }
 
+    /**
+     * Возвращает строковое представление объекта.
+     *
+     * @return строковое представление объекта.
+     */
     @Override
     public String toString() {
         return "DatabaseConfig{platform=" + platform + ", url='" + url + "', user='" + user + "'}";

@@ -18,6 +18,9 @@ import java.util.UUID;
 
 import static com.mongodb.client.model.Filters.eq;
 
+/**
+ * Репозиторий истории изменений в MongoDB.
+ */
 public class MongoHistoryRepository implements IHistoryRepository {
 
     private static final Logger log = Logger.getLogger(MongoHistoryRepository.class);
@@ -28,10 +31,24 @@ public class MongoHistoryRepository implements IHistoryRepository {
     private final MongoCollection<Document> collection;
     private final boolean ownsClient;
 
+    /**
+     * Создаёт экземпляр класса MongoHistoryRepository с заданными значениями полей.
+     *
+     * @param uri URI подключения к MongoDB
+     * @param database имя базы данных
+     * @param collectionName имя коллекции MongoDB
+     */
     public MongoHistoryRepository(String uri, String database, String collectionName) {
         this(MongoClients.create(uri), database, collectionName, true);
     }
 
+    /**
+     * Создаёт экземпляр класса MongoHistoryRepository с заданными значениями полей.
+     *
+     * @param client клиент MongoDB
+     * @param database имя базы данных
+     * @param collectionName имя коллекции MongoDB
+     */
     public MongoHistoryRepository(MongoClient client, String database, String collectionName) {
         this(client, database, collectionName, false);
     }
@@ -51,11 +68,20 @@ public class MongoHistoryRepository implements IHistoryRepository {
         log.debug("MongoHistoryRepository[3]: created for " + database + "." + collectionName);
     }
 
+    /**
+     * Проверяет подключение к MongoDB и подготавливает коллекцию истории.
+     */
     @Override
     public void init() {
         log.debug("MongoHistoryRepository[4]: initializing collection " + collection.getNamespace());
     }
 
+    /**
+     * Сохраняет запись истории изменений.
+     *
+     * @param content запись истории изменений
+     * @return сохранённая запись истории.
+     */
     @Override
     public HistoryContent save(HistoryContent content) {
         log.debug("MongoHistoryRepository[5]: saving history content.");
@@ -76,6 +102,12 @@ public class MongoHistoryRepository implements IHistoryRepository {
         }
     }
 
+    /**
+     * Находит запись истории по идентификатору.
+     *
+     * @param id идентификатор записи истории
+     * @return Optional с найденной записью или пустой Optional.
+     */
     @Override
     public Optional<HistoryContent> findById(String id) {
         log.debug("MongoHistoryRepository[9]: finding by id=" + id);
@@ -96,6 +128,12 @@ public class MongoHistoryRepository implements IHistoryRepository {
         }
     }
 
+    /**
+     * Находит записи истории по имени класса изменённого объекта.
+     *
+     * @param className имя класса объекта
+     * @return список записей истории.
+     */
     @Override
     public List<HistoryContent> findByClassName(String className) {
         log.debug("MongoHistoryRepository[13]: finding by className=" + className);
@@ -106,6 +144,12 @@ public class MongoHistoryRepository implements IHistoryRepository {
         return findMany(eq("className", className.trim()));
     }
 
+    /**
+     * Находит записи истории по автору изменения.
+     *
+     * @param actor имя автора изменения
+     * @return список записей истории.
+     */
     @Override
     public List<HistoryContent> findByActor(String actor) {
         log.debug("MongoHistoryRepository[14]: finding by actor=" + actor);
@@ -116,6 +160,12 @@ public class MongoHistoryRepository implements IHistoryRepository {
         return findMany(eq("actor", actor.trim()));
     }
 
+    /**
+     * Находит записи истории по статусу операции.
+     *
+     * @param status статус операции
+     * @return список записей истории.
+     */
     @Override
     public List<HistoryContent> findByStatus(Status status) {
         log.debug("MongoHistoryRepository[15]: finding by status=" + status);
@@ -126,6 +176,11 @@ public class MongoHistoryRepository implements IHistoryRepository {
         return findMany(eq("status", status.name()));
     }
 
+    /**
+     * Возвращает все записи источника данных.
+     *
+     * @return список всех записей.
+     */
     @Override
     public List<HistoryContent> findAll() {
         log.debug("MongoHistoryRepository[17]: finding all history records.");
@@ -140,6 +195,12 @@ public class MongoHistoryRepository implements IHistoryRepository {
         }
     }
 
+    /**
+     * Удаляет запись истории по идентификатору.
+     *
+     * @param id идентификатор записи истории
+     * @return true, если запись была найдена и удалена.
+     */
     @Override
     public boolean deleteById(String id) {
         log.debug("MongoHistoryRepository[20]: deleting by id=" + id);
@@ -157,6 +218,11 @@ public class MongoHistoryRepository implements IHistoryRepository {
         }
     }
 
+    /**
+     * Возвращает общее количество записей.
+     *
+     * @return количество записей.
+     */
     @Override
     public long count() {
         try {
@@ -169,6 +235,9 @@ public class MongoHistoryRepository implements IHistoryRepository {
         }
     }
 
+    /**
+     * Закрывает клиент MongoDB, если он был создан репозиторием.
+     */
     @Override
     public void close() {
         if (ownsClient) {

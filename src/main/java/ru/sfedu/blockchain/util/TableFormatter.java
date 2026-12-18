@@ -9,11 +9,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * Форматирование объектов и коллекций в текстовые таблицы.
+ */
 public final class TableFormatter {
 
     private TableFormatter() {
     }
 
+    /**
+     * Форматирует объект или коллекцию в читаемую текстовую таблицу.
+     *
+     * @param data данные для вывода (объект, коллекция или карта)
+     * @return строковое табличное представление данных.
+     */
     public static String format(Object data) {
         if (data == null) {
             return "none";

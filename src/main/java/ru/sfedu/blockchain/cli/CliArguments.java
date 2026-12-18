@@ -9,6 +9,9 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 
+/**
+ * Разобранные аргументы командной строки: опции и позиционные параметры.
+ */
 public final class CliArguments {
 
     private static final Set<String> KNOWN_OPTIONS = Set.of(
@@ -25,6 +28,12 @@ public final class CliArguments {
         this.positionals = positionals;
     }
 
+    /**
+     * Разбирает аргументы командной строки на опции и позиционные параметры.
+     *
+     * @param args аргументы командной строки
+     * @return объект с разобранными аргументами CLI.
+     */
     public static CliArguments parse(String[] args) {
         Map<String, List<String>> options = new LinkedHashMap<>();
         List<String> positionals = new ArrayList<>();
@@ -100,10 +109,22 @@ public final class CliArguments {
                 || "history".equals(name);
     }
 
+    /**
+     * Проверяет наличие опции или позиционного параметра с указанным именем.
+     *
+     * @param name имя опции или позиционного параметра
+     * @return true, если параметр присутствует в аргументах.
+     */
     public boolean has(String name) {
         return options.containsKey(name);
     }
 
+    /**
+     * Возвращает значение булевой опции-флага.
+     *
+     * @param name имя опции-флага
+     * @return true, если флаг задан в аргументах.
+     */
     public boolean flag(String name) {
         List<String> values = options.get(name);
         if (values == null || values.isEmpty()) {
@@ -116,6 +137,12 @@ public final class CliArguments {
         return "true".equalsIgnoreCase(value.trim());
     }
 
+    /**
+     * Возвращает значение необязательной опции.
+     *
+     * @param name имя опции
+     * @return Optional со значением опции или пустой Optional, если опция не задана.
+     */
     public Optional<String> optional(String name) {
         List<String> values = options.get(name);
         if (values == null || values.isEmpty()) {
@@ -128,29 +155,65 @@ public final class CliArguments {
         return Optional.of(value.trim());
     }
 
+    /**
+     * Возвращает значение необязательной опции с учётом основного имени и алиаса.
+     *
+     * @param primary основное имя опции
+     * @param alias альтернативное имя опции
+     * @return Optional со значением опции или пустой Optional, если опция не задана.
+     */
     public Optional<String> optional(String primary, String alias) {
         Optional<String> value = optional(primary);
         return value.isPresent() ? value : optional(alias);
     }
 
+    /**
+     * Возвращает обязательное значение опции или выбрасывает ошибку аргументов.
+     *
+     * @param name имя обязательной опции
+     * @return значение обязательной опции.
+     */
     public String require(String name) {
         return optional(name).orElseThrow(
                 () -> new CliUsageException("Missing required option --" + name));
     }
 
+    /**
+     * Возвращает все значения повторяющейся опции.
+     *
+     * @param name имя опции
+     * @return список значений опции (пустой список, если опция не задана).
+     */
     public List<String> values(String name) {
         List<String> values = options.get(name);
         return values == null ? Collections.emptyList() : Collections.unmodifiableList(values);
     }
 
+    /**
+     * Возвращает позиционные параметры команды.
+     *
+     * @return список позиционных параметров.
+     */
     public List<String> positionals() {
         return Collections.unmodifiableList(positionals);
     }
 
+    /**
+     * Читает обязательную целочисленную опцию.
+     *
+     * @param name имя обязательной опции
+     * @return значение опции как long.
+     */
     public long requireLong(String name) {
         return parseLong(name, require(name));
     }
 
+    /**
+     * Читает необязательную целочисленную опцию.
+     *
+     * @param name имя опции
+     * @return OptionalLong со значением опции.
+     */
     public OptionalLong optionalLong(String name) {
         Optional<String> value = optional(name);
         if (!value.isPresent()) {
@@ -159,6 +222,12 @@ public final class CliArguments {
         return OptionalLong.of(parseLong(name, value.get()));
     }
 
+    /**
+     * Читает обязательную положительную целочисленную опцию.
+     *
+     * @param name имя обязательной опции
+     * @return положительное целое значение опции.
+     */
     public int requirePositiveInt(String name) {
         String value = require(name);
         int parsed;

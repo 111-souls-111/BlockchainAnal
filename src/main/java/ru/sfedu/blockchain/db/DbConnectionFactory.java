@@ -7,6 +7,9 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 
+/**
+ * Создание JDBC-подключений по конфигурации.
+ */
 public final class DbConnectionFactory {
 
     private static final Logger log = Logger.getLogger(DbConnectionFactory.class);
@@ -14,6 +17,12 @@ public final class DbConnectionFactory {
     private DbConnectionFactory() {
     }
 
+    /**
+     * Открывает JDBC-соединение по параметрам конфигурации.
+     *
+     * @param config конфигурация подключения к БД
+     * @return открытое соединение с базой данных.
+     */
     public static Connection open(DatabaseConfig config) {
         log.debug("open[1]: opening connection: " + config);
         if (config == null) {

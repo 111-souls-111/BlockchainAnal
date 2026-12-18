@@ -27,6 +27,9 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
+/**
+ * Разрешение имён сущностей и применение полей CLI к объектам.
+ */
 public final class CliEntities {
 
     private static final Map<String, Class<? extends BaseEntity>> ENTITIES = new LinkedHashMap<>();
@@ -50,6 +53,12 @@ public final class CliEntities {
     private CliEntities() {
     }
 
+    /**
+     * Определяет класс сущности по имени из командной строки.
+     *
+     * @param value имя сущности (например, block, transaction, address)
+     * @return класс сущности, наследующий BaseEntity.
+     */
     public static Class<? extends BaseEntity> resolve(String value) {
         if (value == null || value.isBlank()) {
             throw new CliUsageException("Missing required option --entity");
@@ -64,6 +73,12 @@ public final class CliEntities {
         return entityClass;
     }
 
+    /**
+     * Создаёт экземпляр сущности через конструктор без аргументов.
+     *
+     * @param entityClass класс создаваемой сущности
+     * @return новый экземпляр сущности.
+     */
     public static <T extends BaseEntity> T newInstance(Class<T> entityClass) {
         try {
             return entityClass.getDeclaredConstructor().newInstance();
@@ -73,6 +88,12 @@ public final class CliEntities {
         }
     }
 
+    /**
+     * Извлекает из аргументов CLI значения полей сущности.
+     *
+     * @param arguments разобранные аргументы командной строки
+     * @return карта «имя поля — значение».
+     */
     public static Map<String, String> parseFields(CliArguments arguments) {
         Map<String, String> fields = new LinkedHashMap<>();
         for (String option : Arrays.asList("args", "arg", "field")) {
@@ -108,6 +129,12 @@ public final class CliEntities {
         return fields;
     }
 
+    /**
+     * Применяет значения полей CLI к сущности через setter-методы.
+     *
+     * @param entity изменяемая сущность
+     * @param fields значения полей для установки
+     */
     public static void apply(BaseEntity entity, Map<String, String> fields) {
         Map<String, PropertyDescriptor> properties = properties(entity.getClass());
         for (Map.Entry<String, String> entry : fields.entrySet()) {

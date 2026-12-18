@@ -37,6 +37,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+/**
+ * Сервисный слой синхронизации, запросов и аналитики.
+ */
 public class BlockchainService implements IBlockchainService {
 
     private static final Logger log = Logger.getLogger(BlockchainService.class);
@@ -57,6 +60,22 @@ public class BlockchainService implements IBlockchainService {
     private final IEthereumRpcClient rpcClient;
     private final EthereumConfig config;
 
+    /**
+     * Создаёт экземпляр класса BlockchainService с заданными значениями полей.
+     *
+     * @param blockProvider провайдер блоков
+     * @param transactionProvider провайдер транзакций
+     * @param addressProvider провайдер адресов
+     * @param tokenProvider провайдер токенов
+     * @param tokenTransferProvider провайдер переводов токенов
+     * @param logProvider провайдер логов
+     * @param anomalyProvider провайдер аномалий
+     * @param reorganizationProvider провайдер реорганизаций
+     * @param stateStore хранилище состояния индексатора
+     * @param indexer сервис индексации
+     * @param rpcClient клиент Ethereum JSON-RPC
+     * @param config конфигурация
+     */
     public BlockchainService(IQueryProvider<Block> blockProvider,
                              IQueryProvider<Transaction> transactionProvider,
                              IQueryProvider<Address> addressProvider,
@@ -84,10 +103,23 @@ public class BlockchainService implements IBlockchainService {
         log.debug("BlockchainService[1]: created.");
     }
 
+    /**
+     * Создаёт сервисный слой аналитики с провайдерами БД по настройкам по умолчанию.
+     *
+     * @param ethConfig конфигурация Ethereum JSON-RPC и индексатора
+     * @return созданный сервисный слой.
+     */
     public static BlockchainService create(EthereumConfig ethConfig) {
         return create(ethConfig, DatabaseConfig.load());
     }
 
+    /**
+     * Создаёт сервисный слой аналитики с провайдерами БД, индексатором и RPC-клиентом.
+     *
+     * @param ethConfig конфигурация Ethereum JSON-RPC и индексатора
+     * @param dbConfig конфигурация подключения к реляционной БД
+     * @return созданный сервисный слой.
+     */
     public static BlockchainService create(EthereumConfig ethConfig, DatabaseConfig dbConfig) {
         if (ethConfig == null) {
             log.error("create[1]: error - ethereum config cannot be null.");
@@ -138,6 +170,12 @@ public class BlockchainService implements IBlockchainService {
                 reorganizationProvider, stateStore, indexer, rpcClient, ethConfig);
     }
 
+    /**
+     * Запускает синхронизацию блоков в заданном диапазоне через сервисный слой.
+     *
+     * @param range диапазон номеров блоков
+     * @return результат операции с результатом синхронизации.
+     */
     @Override
     public OperationResult<IndexingResult> sync(BlockRange range) {
         log.info("sync[1]: range=" + range);
@@ -159,6 +197,11 @@ public class BlockchainService implements IBlockchainService {
         }
     }
 
+    /**
+     * Синхронизирует блоки начиная с последнего обработанного до текущей вершины цепи.
+     *
+     * @return результат синхронизации.
+     */
     @Override
     public OperationResult<IndexingResult> syncFromLast() {
         log.info("syncFromLast[1]: started.");
@@ -176,6 +219,11 @@ public class BlockchainService implements IBlockchainService {
         }
     }
 
+    /**
+     * Запускает фоновую индексацию через сервисный слой.
+     *
+     * @return результат операции с признаком успешного запуска.
+     */
     @Override
     public OperationResult<Boolean> startIndexing() {
         log.info("startIndexing[1]: started.");
@@ -190,6 +238,11 @@ public class BlockchainService implements IBlockchainService {
         }
     }
 
+    /**
+     * Останавливает фоновую индексацию через сервисный слой.
+     *
+     * @return результат операции с признаком успешной остановки.
+     */
     @Override
     public OperationResult<Boolean> stopIndexing() {
         log.info("stopIndexing[1]: started.");
@@ -205,6 +258,11 @@ public class BlockchainService implements IBlockchainService {
         }
     }
 
+    /**
+     * Возвращает текущее состояние индексатора из базы данных.
+     *
+     * @return результат операции с состоянием индексатора или ошибкой.
+     */
     @Override
     public OperationResult<IndexerStatus> getIndexerStatus() {
         log.info("getIndexerStatus[1]: started.");
@@ -221,6 +279,12 @@ public class BlockchainService implements IBlockchainService {
         }
     }
 
+    /**
+     * Рассчитывает скорость индексации и оценку оставшегося времени за период.
+     *
+     * @param range временной диапазон анализа
+     * @return результат операции с метриками скорости.
+     */
     @Override
     public OperationResult<IndexerSpeed> getIndexerSpeed(TimeRange range) {
         log.info("getIndexerSpeed[1]: range=" + range);
@@ -266,6 +330,12 @@ public class BlockchainService implements IBlockchainService {
         }
     }
 
+    /**
+     * Находит блок по номеру в базе данных.
+     *
+     * @param blockNumber номер блока
+     * @return результат операции с найденным блоком.
+     */
     @Override
     public OperationResult<Block> getBlock(long blockNumber) {
         log.info("getBlock[1]: blockNumber=" + blockNumber);
@@ -286,6 +356,12 @@ public class BlockchainService implements IBlockchainService {
         }
     }
 
+    /**
+     * Находит блок Ethereum по его хэшу через Ethereum JSON-RPC.
+     *
+     * @param blockHash хэш блока
+     * @return результат операции с найденным блоком или сообщением об ошибке.
+     */
     @Override
     public OperationResult<Block> findBlockByHash(String blockHash) {
         log.info("findBlockByHash[1]: blockHash=" + blockHash);
@@ -303,6 +379,12 @@ public class BlockchainService implements IBlockchainService {
         }
     }
 
+    /**
+     * Находит транзакцию по хэшу в базе данных.
+     *
+     * @param txHash хэш транзакции
+     * @return результат операции с найденной транзакцией.
+     */
     @Override
     public OperationResult<Transaction> getTransaction(String txHash) {
         log.info("getTransaction[1]: txHash=" + txHash);
@@ -321,6 +403,12 @@ public class BlockchainService implements IBlockchainService {
         }
     }
 
+    /**
+     * Находит все транзакции, в которых участвует адрес как отправитель или получатель.
+     *
+     * @param address адрес Ethereum
+     * @return результат операции со списком транзакций.
+     */
     @Override
     public OperationResult<List<Transaction>> getTransactionsByAddress(String address) {
         log.info("getTransactionsByAddress[1]: address=" + address);
@@ -349,6 +437,12 @@ public class BlockchainService implements IBlockchainService {
         }
     }
 
+    /**
+     * Формирует сводную аналитику по адресу: баланс, число транзакций и переводов токенов.
+     *
+     * @param address адрес Ethereum
+     * @return результат операции со сводкой адреса.
+     */
     @Override
     public OperationResult<AddressSummary> getAddressSummary(String address) {
         log.info("getAddressSummary[1]: address=" + address);
@@ -404,6 +498,12 @@ public class BlockchainService implements IBlockchainService {
         }
     }
 
+    /**
+     * Возвращает наиболее активные адреса, упорядоченные по числу транзакций.
+     *
+     * @param limit максимальное количество адресов
+     * @return результат операции со списком сводок адресов.
+     */
     @Override
     public OperationResult<List<AddressSummary>> getTopAddresses(int limit) {
         log.info("getTopAddresses[1]: limit=" + limit);
@@ -481,6 +581,11 @@ public class BlockchainService implements IBlockchainService {
         }
     }
 
+    /**
+     * Возвращает все сохранённые токены.
+     *
+     * @return результат операции со списком токенов.
+     */
     @Override
     public OperationResult<List<Token>> getTokens() {
         log.info("getTokens[1]: started.");
@@ -493,6 +598,12 @@ public class BlockchainService implements IBlockchainService {
         }
     }
 
+    /**
+     * Возвращает переводы токенов, связанные с адресом.
+     *
+     * @param address адрес Ethereum
+     * @return результат операции со списком переводов токенов.
+     */
     @Override
     public OperationResult<List<TokenTransfer>> getTokenTransfers(String address) {
         log.info("getTokenTransfers[1]: address=" + address);
@@ -519,6 +630,12 @@ public class BlockchainService implements IBlockchainService {
         }
     }
 
+    /**
+     * Возвращает события журнала, эмитированные указанным контрактом.
+     *
+     * @param contractAddress адрес контракта
+     * @return результат операции со списком событий журнала.
+     */
     @Override
     public OperationResult<List<LogEvent>> getLogsByContract(String contractAddress) {
         log.info("getLogsByContract[1]: contractAddress=" + contractAddress);
@@ -532,6 +649,11 @@ public class BlockchainService implements IBlockchainService {
         }
     }
 
+    /**
+     * Возвращает все обнаруженные аномалии.
+     *
+     * @return результат операции со списком аномалий.
+     */
     @Override
     public OperationResult<List<Anomaly>> getAnomalies() {
         log.info("getAnomalies[1]: started.");
@@ -544,6 +666,11 @@ public class BlockchainService implements IBlockchainService {
         }
     }
 
+    /**
+     * Возвращает все зафиксированные реорганизации цепи.
+     *
+     * @return результат операции со списком реорганизаций.
+     */
     @Override
     public OperationResult<List<Reorganization>> getReorganizations() {
         log.info("getReorganizations[1]: started.");
@@ -556,6 +683,9 @@ public class BlockchainService implements IBlockchainService {
         }
     }
 
+    /**
+     * Закрывает индексатор и провайдеры данных сервисного слоя.
+     */
     @Override
     public void close() {
         log.debug("close[1]: closing blockchain service.");
@@ -689,6 +819,9 @@ public class BlockchainService implements IBlockchainService {
         return value;
     }
 
+    /**
+     * Накопитель статистики активности адреса при построении рейтинга.
+     */
     private static class AddressStats {
         private final String address;
         private final Set<String> transactionKeys = new HashSet<>();

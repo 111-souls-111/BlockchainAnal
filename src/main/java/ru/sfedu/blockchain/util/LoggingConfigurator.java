@@ -10,6 +10,9 @@ import java.util.Enumeration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/**
+ * Управление уровнем консольного аппендера log4j.
+ */
 public final class LoggingConfigurator {
 
     private static final Logger log = Logger.getLogger(LoggingConfigurator.class);
@@ -19,6 +22,11 @@ public final class LoggingConfigurator {
     private LoggingConfigurator() {
     }
 
+    /**
+     * Временно включает уровень DEBUG для консольного логгера приложения.
+     *
+     * @return область действия, при закрытии восстанавливающая прежние уровни логирования.
+     */
     public static LoggingScope enableConsoleDebug() {
         Map<ConsoleAppender, Priority> previousLevels = new LinkedHashMap<>();
         collectConsoleAppenders(Logger.getLogger(APP_LOGGER_NAME), previousLevels);
@@ -40,12 +48,21 @@ public final class LoggingConfigurator {
         }
     }
 
+    /**
+     * Область действия временного включения DEBUG в консоли.
+     */
     public interface LoggingScope extends AutoCloseable {
 
+        /**
+         * Восстанавливает уровни консольного логгера, действовавшие до включения DEBUG.
+         */
         @Override
         void close();
     }
 
+    /**
+     * Реализация области действия с восстановлением уровней аппендеров.
+     */
     private static final class DefaultLoggingScope implements LoggingScope {
 
         private final Map<ConsoleAppender, Priority> previousLevels;
@@ -55,6 +72,9 @@ public final class LoggingConfigurator {
             this.previousLevels = previousLevels;
         }
 
+        /**
+         * Восстанавливает уровни консольного логгера, действовавшие до включения DEBUG.
+         */
         @Override
         public void close() {
             if (closed) {
