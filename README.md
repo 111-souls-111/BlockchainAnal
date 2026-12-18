@@ -52,11 +52,12 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
   (`HIGH_FREQUENCY`), взаимодействие с адресом-миксером (`MIXER_INTERACTION`);
   идемпотентное сохранение результатов `detectAndSave()`.
 - **CLI** — исполняемый JAR (`ru.sfedu.blockchain.App`) с провайдерами
-  `csv`, `xml`, `db`, `eth`, `service`, командами CRUD и аналитики, режимом
+  `csv`, `xml`, `db`, `eth`, `service`, `history`, командами CRUD и аналитики,
+  флагом `--history` для записи изменений в MongoDB, режимом
   `--follow`, кодами возврата 0/1/2, табличным выводом по умолчанию и выбором
   формата `--format table|json`, флагом `--verbose` для DEBUG в консоли.
   Подробности — в [readme.txt](readme.txt).
-- **Тесты** — 388 модульных тестов JUnit 4 (1 пропускается по флагу интеграционного
+- **Тесты** — 432 модульных теста JUnit 4 (1 пропускается по флагу интеграционного
   теста Ethereum): H2, встроенные PostgreSQL (zonky) и MongoDB
   (`mongo-java-server`), заглушки RPC; Docker для тестов не требуется.
 
@@ -130,6 +131,9 @@ JavaDoc генерируется в `target/reports/apidocs/index.html`.
 | `blockchain.config.path` | — | `environment.properties` |
 | `blockchain.data.dir` | — | `data` |
 | `blockchain.mongo.uri` | `mongo.uri` | `mongodb://localhost:27017` |
+| `blockchain.mongo.database` | `mongo.database` | `blockchain` |
+| `blockchain.mongo.collection` | `mongo.collection` | `history` |
+| `blockchain.actor` | `actor` | `system` |
 | `blockchain.db.platform` | `db.platform` | `postgres` |
 | `blockchain.db.url` | `db.url` | URL платформы (`jdbc:postgresql://localhost:5432/blockchain` / H2) |
 | `blockchain.db.user` | `db.user` | `blockchain` |
@@ -191,6 +195,20 @@ MongoDB — на `localhost:27017`.
 
     java -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
         --provider service --command status --format json --verbose
+
+    java -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
+        --provider csv --command create --entity Block \
+        --args "blockNumber=1,blockHash=0x01" --history
+
+    java -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
+        --provider history --command list --entity Block --actor system \
+        --status SUCCESS
+
+    java -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
+        --provider history --command read --id <UUID> --format json
+
+    java -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
+        --provider history --command count
 
 По умолчанию результаты выводятся таблицей; `--format json` переключает
 вывод на JSON, а `--verbose` (или `-v`) добавляет DEBUG-сообщения в консоль

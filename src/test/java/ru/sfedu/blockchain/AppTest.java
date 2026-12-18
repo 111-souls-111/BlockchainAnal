@@ -1,5 +1,7 @@
 package ru.sfedu.blockchain;
 
+import de.bwaldvogel.mongo.MongoServer;
+import de.bwaldvogel.mongo.backend.memory.MemoryBackend;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -15,6 +17,7 @@ import org.junit.rules.TemporaryFolder;
 import ru.sfedu.blockchain.beans.Address;
 import ru.sfedu.blockchain.beans.Anomaly;
 import ru.sfedu.blockchain.beans.Block;
+import ru.sfedu.blockchain.beans.HistoryContent;
 import ru.sfedu.blockchain.beans.IndexerStatus;
 import ru.sfedu.blockchain.beans.LogEvent;
 import ru.sfedu.blockchain.beans.Reorganization;
@@ -24,6 +27,7 @@ import ru.sfedu.blockchain.beans.Transaction;
 import ru.sfedu.blockchain.beans.enums.AnomalyType;
 import ru.sfedu.blockchain.beans.enums.EntityType;
 import ru.sfedu.blockchain.beans.enums.IndexerState;
+import ru.sfedu.blockchain.beans.enums.Status;
 import ru.sfedu.blockchain.dataprovider.IDataProvider;
 import ru.sfedu.blockchain.dataprovider.DataProviderFactory;
 import ru.sfedu.blockchain.dataprovider.ProviderType;
@@ -31,6 +35,7 @@ import ru.sfedu.blockchain.eth.EthereumConfig;
 import ru.sfedu.blockchain.eth.EthereumMapper;
 import ru.sfedu.blockchain.eth.IEthereumRpcClient;
 import ru.sfedu.blockchain.eth.RpcException;
+import ru.sfedu.blockchain.history.MongoHistoryRepository;
 import ru.sfedu.blockchain.indexer.IndexingResult;
 import ru.sfedu.blockchain.service.AddressSummary;
 import ru.sfedu.blockchain.service.BlockRange;
@@ -89,6 +94,10 @@ public class AppTest extends TestBase {
         System.clearProperty(Constants.DB_URL_PROPERTY);
         System.clearProperty(Constants.DB_USER_PROPERTY);
         System.clearProperty(Constants.DB_PASSWORD_PROPERTY);
+        System.clearProperty(Constants.MONGO_URI_PROPERTY);
+        System.clearProperty(Constants.MONGO_DATABASE_PROPERTY);
+        System.clearProperty(Constants.MONGO_COLLECTION_PROPERTY);
+        System.clearProperty(Constants.ACTOR_PROPERTY);
     }
 
     @Test
@@ -321,6 +330,94 @@ public class AppTest extends TestBase {
 
         assertEquals(App.EXIT_FAILURE, app.run(new String[]{
                 "--provider", "db", "--command", "list", "--entity", "Block"}));
+    }
+
+    @Test
+    public void testHistoryRecordingAndCommands() throws IOException {
+        MongoServer server = new MongoServer(new MemoryBackend());
+        try {
+            System.setProperty(Constants.MONGO_URI_PROPERTY, server.bindAndGetConnectionString());
+            Path directory = temporaryFolder.newFolder("history-data").toPath();
+            System.setProperty(Constants.DATA_DIR_PROPERTY, directory.toString());
+
+            assertEquals(App.EXIT_SUCCESS, app.run(new String[]{
+                    "--provider", "csv", "--command", "create", "--entity", "Block",
+                    "--args", "blockNumber=1,blockHash=" + HASH_BLOCK, "--history"}));
+            assertEquals(App.EXIT_SUCCESS, app.run(new String[]{
+                    "--provider", "csv", "--command", "update", "--entity", "Block",
+                    "--id", "1", "--args", "txCount=4", "--history"}));
+            assertEquals(App.EXIT_SUCCESS, app.run(new String[]{
+                    "--provider", "csv", "--command", "delete", "--entity", "Block",
+                    "--id", "1", "--history"}));
+
+            String historyId;
+            try (MongoHistoryRepository repository = new MongoHistoryRepository(
+                    System.getProperty(Constants.MONGO_URI_PROPERTY),
+                    Constants.DEFAULT_MONGO_DATABASE, Constants.DEFAULT_MONGO_COLLECTION)) {
+                repository.init();
+                List<HistoryContent> records = repository.findAll();
+                assertEquals(3, records.size());
+                assertTrue(records.stream().allMatch(item -> "Block".equals(item.getClassName())));
+                assertTrue(records.stream().allMatch(
+                        item -> Constants.DEFAULT_ACTOR.equals(item.getActor())));
+                assertTrue(records.stream().allMatch(item -> Status.SUCCESS == item.getStatus()));
+                assertTrue(records.stream().anyMatch(
+                        item -> "deleteRecord".equals(item.getMethodName())));
+                assertTrue(records.stream().anyMatch(item -> item.getObject() != null
+                        && ((Number) item.getObject().get("id")).longValue() == 1L));
+                historyId = records.get(0).getId();
+            }
+
+            CapturingAppender appender = attachAppender();
+            try {
+                assertEquals(App.EXIT_SUCCESS, app.run(new String[]{
+                        "--provider", "history", "--command", "list", "--entity", "Block",
+                        "--actor", "system", "--status", "SUCCESS"}));
+                String list = appender.lastMessage("History (3):");
+                assertNotNull(list);
+                assertTrue(list.contains(historyId));
+
+                assertEquals(App.EXIT_SUCCESS, app.run(new String[]{
+                        "--provider", "history", "--command", "read", "--id", historyId,
+                        "--format", "json"}));
+                String record = appender.lastMessage("History record:");
+                assertNotNull(record);
+                assertTrue(record.contains("\"methodName\""));
+
+                assertEquals(App.EXIT_SUCCESS, app.run(new String[]{
+                        "--provider", "history", "--command", "count"}));
+                assertNotNull(appender.lastMessage("History records: 3"));
+            } finally {
+                detachAppender(appender);
+            }
+
+            assertEquals(App.EXIT_FAILURE, app.run(new String[]{
+                    "--provider", "history", "--command", "read", "--id", "missing"}));
+            assertEquals(App.EXIT_FAILURE, app.run(new String[]{
+                    "--provider", "history", "--command", "delete", "--id", "missing"}));
+            assertEquals(App.EXIT_SUCCESS, app.run(new String[]{
+                    "--provider", "history", "--command", "delete", "--id", historyId}));
+
+            try (MongoHistoryRepository repository = new MongoHistoryRepository(
+                    System.getProperty(Constants.MONGO_URI_PROPERTY),
+                    Constants.DEFAULT_MONGO_DATABASE, Constants.DEFAULT_MONGO_COLLECTION)) {
+                repository.init();
+                assertEquals(2, repository.count());
+            }
+
+            assertEquals(App.EXIT_USAGE, app.run(new String[]{
+                    "--provider", "history", "--command", "list", "--status", "INVALID"}));
+            assertEquals(App.EXIT_USAGE, app.run(new String[]{
+                    "--provider", "history", "--command", "read"}));
+            assertEquals(App.EXIT_USAGE, app.run(new String[]{
+                    "--provider", "history", "--command", "unknown"}));
+            assertEquals(App.EXIT_USAGE, app.run(new String[]{
+                    "--provider", "history", "--command", "list", "--entity", "Unknown"}));
+            assertEquals(App.EXIT_USAGE, app.run(new String[]{
+                    "--provider", "csv", "--command", "list", "--entity", "Block", "--history"}));
+        } finally {
+            server.shutdownNow();
+        }
     }
 
     @Test

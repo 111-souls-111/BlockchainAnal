@@ -38,6 +38,17 @@ public class CliArgumentsTest {
         assertEquals("json", arguments.optional("format").get());
     }
 
+    @Test
+    public void testParseHistoryOptions() {
+        CliArguments arguments = CliArguments.parse(new String[]{
+                "--provider", "history", "--command", "list",
+                "--history", "--actor", "alice", "--status", "SUCCESS"});
+
+        assertTrue(arguments.flag("history"));
+        assertEquals("alice", arguments.optional("actor").get());
+        assertEquals("SUCCESS", arguments.optional("status").get());
+    }
+
     @Test(expected = CliUsageException.class)
     public void testParseUnknownOption() {
         CliArguments.parse(new String[]{"--unknown", "value"});

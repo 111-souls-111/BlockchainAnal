@@ -99,13 +99,21 @@ public class MongoHistoryRepository implements IHistoryRepository {
     @Override
     public List<HistoryContent> findByClassName(String className) {
         log.debug("MongoHistoryRepository[13]: finding by className=" + className);
-        return findMany(eq("className", className));
+        if (className == null || className.isBlank()) {
+            log.error("MongoHistoryRepository[13]: error - className cannot be null or empty.");
+            throw new IllegalArgumentException("Class name cannot be null or empty");
+        }
+        return findMany(eq("className", className.trim()));
     }
 
     @Override
     public List<HistoryContent> findByActor(String actor) {
         log.debug("MongoHistoryRepository[14]: finding by actor=" + actor);
-        return findMany(eq("actor", actor));
+        if (actor == null || actor.isBlank()) {
+            log.error("MongoHistoryRepository[14]: error - actor cannot be null or empty.");
+            throw new IllegalArgumentException("Actor cannot be null or empty");
+        }
+        return findMany(eq("actor", actor.trim()));
     }
 
     @Override
