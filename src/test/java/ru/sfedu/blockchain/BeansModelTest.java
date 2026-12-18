@@ -97,13 +97,14 @@ public class BeansModelTest {
     @Test
     public void testTransactionGettersAndSetters() {
         Transaction tx = new Transaction("0xtx", new BigDecimal("15.75"));
+        tx.setValue(new BigDecimal("20.00"));
         tx.setBlockNumber(5L);
         tx.setFromAddress("0xfrom");
         tx.setToAddress("0xto");
         tx.setStatus(Boolean.TRUE);
 
         assertEquals("0xtx", tx.getTxHash());
-        assertEquals(new BigDecimal("15.75"), tx.getValue());
+        assertEquals(new BigDecimal("20.00"), tx.getValue());
         assertEquals(Long.valueOf(5L), tx.getBlockNumber());
         assertEquals("0xfrom", tx.getFromAddress());
         assertEquals("0xto", tx.getToAddress());
@@ -112,12 +113,15 @@ public class BeansModelTest {
 
     @Test
     public void testAddressGettersAndSetters() {
-        Address address = new Address("0xaddr", Boolean.TRUE);
+        Address address = new Address();
+        address.setAddress("0xaddr");
+        address.setContract(Boolean.TRUE);
         address.setBalance(new BigDecimal("100.00"));
         address.setFirstSeen(LocalDateTime.of(2026, 3, 1, 9, 0));
         address.setLastActive(LocalDateTime.of(2026, 3, 2, 9, 0));
 
         assertEquals("0xaddr", address.getAddress());
+        assertEquals(Boolean.TRUE, address.getContract());
         assertTrue(address.isContract());
         assertEquals(new BigDecimal("100.00"), address.getBalance());
         assertNotNull(address.getFirstSeen());
@@ -126,18 +130,29 @@ public class BeansModelTest {
 
     @Test
     public void testTokenTransferGettersAndSetters() {
-        TokenTransfer transfer = new TokenTransfer("0xtx", 1L, "0xcontract",
-                "0xfrom", "0xto", new BigDecimal("2.5"));
+        TokenTransfer transfer = new TokenTransfer();
+        transfer.setTxHash("0xtx");
+        transfer.setTokenId(1L);
+        transfer.setContractAddress("0xcontract");
+        transfer.setFromAddress("0xfrom");
+        transfer.setToAddress("0xto");
+        transfer.setAmount(new BigDecimal("2.5"));
 
         assertEquals("0xtx", transfer.getTxHash());
         assertEquals(Long.valueOf(1L), transfer.getTokenId());
         assertEquals("0xcontract", transfer.getContractAddress());
+        assertEquals("0xfrom", transfer.getFromAddress());
+        assertEquals("0xto", transfer.getToAddress());
         assertEquals(new BigDecimal("2.5"), transfer.getAmount());
     }
 
     @Test
     public void testLogEventGettersAndSetters() {
-        LogEvent event = new LogEvent("0xtx", "0xcontract", "Transfer(address,address,uint256)", "0xdata");
+        LogEvent event = new LogEvent();
+        event.setTxHash("0xtx");
+        event.setContractAddress("0xcontract");
+        event.setEventSignature("Transfer(address,address,uint256)");
+        event.setData("0xdata");
 
         assertEquals("0xtx", event.getTxHash());
         assertEquals("0xcontract", event.getContractAddress());
@@ -147,7 +162,12 @@ public class BeansModelTest {
 
     @Test
     public void testTokenGettersAndSetters() {
-        Token token = new Token(1L, "0xcontract", "USDT", "Tether", 6);
+        Token token = new Token();
+        token.setTokenId(1L);
+        token.setContractAddress("0xcontract");
+        token.setSymbol("USDT");
+        token.setName("Tether");
+        token.setDecimals(6);
 
         assertEquals(Long.valueOf(1L), token.getTokenId());
         assertEquals("0xcontract", token.getContractAddress());
@@ -158,8 +178,11 @@ public class BeansModelTest {
 
     @Test
     public void testAnomalyUsesEnums() {
-        Anomaly anomaly = new Anomaly(EntityType.ADDRESS, "0xaddr",
-                AnomalyType.HIGH_FREQUENCY, "Too many transfers");
+        Anomaly anomaly = new Anomaly();
+        anomaly.setEntityType(EntityType.ADDRESS);
+        anomaly.setEntityId("0xaddr");
+        anomaly.setAnomalyType(AnomalyType.HIGH_FREQUENCY);
+        anomaly.setDescription("Too many transfers");
 
         assertEquals(EntityType.ADDRESS, anomaly.getEntityType());
         assertEquals("0xaddr", anomaly.getEntityId());
@@ -187,10 +210,17 @@ public class BeansModelTest {
 
     @Test
     public void testReorganizationAndIndexerStatus() {
-        Reorganization reorg = new Reorganization(100L, "0xold", "0xnew");
+        Reorganization reorg = new Reorganization();
+        reorg.setBlockNumber(100L);
+        reorg.setOldHash("0xold");
+        reorg.setNewHash("0xnew");
         assertEquals(Long.valueOf(100L), reorg.getBlockNumber());
+        assertEquals("0xold", reorg.getOldHash());
+        assertEquals("0xnew", reorg.getNewHash());
 
-        IndexerStatus indexer = new IndexerStatus(250L, IndexerState.SYNCING);
+        IndexerStatus indexer = new IndexerStatus();
+        indexer.setLastProcessedBlock(250L);
+        indexer.setStatus(IndexerState.SYNCING);
         assertEquals(Long.valueOf(250L), indexer.getLastProcessedBlock());
         assertEquals(IndexerState.SYNCING, indexer.getStatus());
     }

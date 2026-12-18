@@ -15,6 +15,8 @@ import java.nio.file.Files;
 import java.util.Arrays;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 public class DatabaseConfigTest {
 
@@ -129,5 +131,51 @@ public class DatabaseConfigTest {
     public void testPlatformFromString() {
         assertEquals(DbPlatform.POSTGRES, DbPlatform.from("postgres"));
         assertEquals(DbPlatform.H2, DbPlatform.from(" H2 "));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testPlatformFromUnknownNegative() {
+        DbPlatform.from("oracle");
+    }
+
+    @Test
+    public void testPlatformDriversAndUrls() {
+        assertEquals("org.postgresql.Driver", DbPlatform.POSTGRES.getDriverClass());
+        assertEquals("jdbc:postgresql:", DbPlatform.POSTGRES.getUrlPrefix());
+        assertEquals("jdbc:postgresql://localhost:5432/blockchain",
+                DbPlatform.POSTGRES.getDefaultUrl());
+        assertTrue(DbPlatform.POSTGRES.supports("jdbc:postgresql://localhost:5432/blockchain"));
+        assertFalse(DbPlatform.POSTGRES.supports("jdbc:h2:mem:test"));
+        assertFalse(DbPlatform.POSTGRES.supports(null));
+        assertEquals("org.h2.Driver", DbPlatform.H2.getDriverClass());
+        assertTrue(DbPlatform.H2.supports("jdbc:h2:mem:test"));
+    }
+
+    @Test
+    public void testConfigSettersPositive() {
+        DatabaseConfig config = new DatabaseConfig();
+        config.setPlatform(DbPlatform.H2);
+        config.setUrl("jdbc:h2:mem:setter");
+        config.setUser("sa");
+        config.setPassword("secret");
+
+        config.validate();
+
+        assertEquals(DbPlatform.H2, config.getPlatform());
+        assertEquals("jdbc:h2:mem:setter", config.getUrl());
+        assertEquals("sa", config.getUser());
+        assertEquals("secret", config.getPassword());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testBlankUrlNegative() {
+        DatabaseConfig config = new DatabaseConfig(DbPlatform.H2, " ", "sa", "sa");
+        config.validate();
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testBlankUserNegative() {
+        DatabaseConfig config = new DatabaseConfig(DbPlatform.H2, "jdbc:h2:mem:test", " ", "sa");
+        config.validate();
     }
 }
