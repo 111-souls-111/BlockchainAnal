@@ -194,6 +194,23 @@ public class EthereumRpcClientTest {
         client.getBlockNumber();
     }
 
+    @Test
+    public void testHttpErrorIncludesRpcMessage() {
+        responseStatus.set(403);
+        respond("{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,"
+                + "\"message\":\"Archive requests require a personal token\"}}");
+
+        try {
+            client.getLogs(19_000_000L, 19_000_001L, null);
+        } catch (RpcException ex) {
+            assertTrue(ex.getMessage().contains("HTTP 403"));
+            assertTrue(ex.getMessage().contains("Archive requests require a personal token"));
+            assertTrue(ex.getMessage().contains("-32602"));
+            return;
+        }
+        throw new AssertionError("RpcException expected");
+    }
+
     @Test(expected = RpcException.class)
     public void testInvalidJson() {
         respond("not a json");
