@@ -136,6 +136,30 @@ public class EthereumMapperTest {
     }
 
     @Test
+    public void testErc721TransferLogIsSkipped() throws Exception {
+        JsonNode erc721 = JSON.readTree("{\"address\":\"0xnft\",\"topics\":[\""
+                + EthereumMapper.ERC20_TRANSFER_TOPIC + "\",\"0xfrom\",\"0xto\",\"0x1\"],"
+                + "\"data\":\"0x\",\"transactionHash\":\"0xtx\"}");
+        List<JsonNode> nodes = java.util.Arrays.asList(erc721);
+
+        assertFalse(mapper.isTransferLog(erc721));
+        assertEquals(Collections.emptyList(), mapper.mapTokenTransfers(nodes));
+    }
+
+    @Test
+    public void testTransferLogWithoutDataIsSkipped() throws Exception {
+        JsonNode noData = JSON.readTree("{\"address\":\"0xtoken\",\"topics\":[\""
+                + EthereumMapper.ERC20_TRANSFER_TOPIC + "\",\"0xfrom\",\"0xto\"],"
+                + "\"transactionHash\":\"0xtx\"}");
+        JsonNode emptyData = JSON.readTree("{\"address\":\"0xtoken\",\"topics\":[\""
+                + EthereumMapper.ERC20_TRANSFER_TOPIC + "\",\"0xfrom\",\"0xto\"],"
+                + "\"data\":\"0x\",\"transactionHash\":\"0xtx\"}");
+
+        assertFalse(mapper.isTransferLog(noData));
+        assertFalse(mapper.isTransferLog(emptyData));
+    }
+
+    @Test
     public void testApplyReceiptSuccess() {
         Transaction transaction = new Transaction("0xtx1", BigDecimal.TEN);
         JsonNode receipt = JSON.createObjectNode().put("status", "0x1");

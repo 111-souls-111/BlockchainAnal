@@ -120,8 +120,16 @@ public class EthereumMapper {
             return false;
         }
         JsonNode topics = log.get("topics");
-        return topics != null && topics.isArray() && topics.size() >= 3
-                && ERC20_TRANSFER_TOPIC.equalsIgnoreCase(topics.get(0).asText());
+        if (topics == null || !topics.isArray() || topics.size() != 3
+                || !ERC20_TRANSFER_TOPIC.equalsIgnoreCase(topics.get(0).asText())) {
+            return false;
+        }
+        JsonNode data = log.get("data");
+        if (data == null || data.isNull()) {
+            return false;
+        }
+        String value = data.asText();
+        return value.startsWith("0x") && value.length() > 2;
     }
 
     public void applyReceipt(Transaction transaction, JsonNode receipt) {
