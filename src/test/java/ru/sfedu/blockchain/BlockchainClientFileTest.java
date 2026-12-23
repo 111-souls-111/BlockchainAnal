@@ -74,4 +74,26 @@ public class BlockchainClientFileTest {
         assertEquals(OperationResult.ResultStatus.ERROR, result.getStatus());
         assertTrue(result.getMessage().contains("File name cannot be null"));
     }
+
+    @Test
+    public void testCountRecordsNegativeNull() {
+        BlockchainClient client = new BlockchainClient();
+
+        OperationResult<Integer> result = client.countRecords(null);
+
+        assertEquals(OperationResult.ResultStatus.ERROR, result.getStatus());
+        assertFalse(result.getData().isPresent());
+        assertTrue(result.getMessage().contains("File name cannot be null"));
+    }
+
+    @Test
+    public void testUploadFileNegativeDirectory() {
+        BlockchainClient client = new BlockchainClient();
+
+        OperationResult<List<String>> result = client.uploadFile(
+                temporaryFolder.getRoot().getAbsolutePath());
+
+        assertEquals(OperationResult.ResultStatus.ERROR, result.getStatus());
+        assertTrue(result.getMessage().contains("not a regular file"));
+    }
 }

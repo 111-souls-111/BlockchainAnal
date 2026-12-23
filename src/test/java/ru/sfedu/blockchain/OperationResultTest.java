@@ -51,5 +51,24 @@ public class OperationResultTest {
         assertEquals(OperationResult.ResultStatus.ERROR, result.getStatus());
         assertEquals("boom", result.getMessage());
         assertFalse(result.getData().isPresent());
+        assertFalse(result.isSuccess());
+    }
+
+    @Test
+    public void testNullMessagesBecomeEmpty() {
+        assertEquals("", OperationResult.success("data", null).getMessage());
+        assertEquals("", OperationResult.notFound(null).getMessage());
+        assertEquals("", OperationResult.error(null).getMessage());
+    }
+
+    @Test
+    public void testToStringContainsFields() {
+        OperationResult<String> result = OperationResult.success("payload", "done");
+
+        String text = result.toString();
+
+        assertTrue(text.contains("SUCCESS"));
+        assertTrue(text.contains("done"));
+        assertTrue(text.contains("payload"));
     }
 }
