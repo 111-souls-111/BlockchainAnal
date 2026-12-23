@@ -1,5 +1,6 @@
 package ru.sfedu.blockchain;
 
+import org.junit.Assume;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -10,10 +11,12 @@ import ru.sfedu.blockchain.service.FileService;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class FileServiceTest {
 
@@ -83,6 +86,57 @@ public class FileServiceTest {
     @Test(expected = MyException.class)
     public void testCountRecordsNegativeMissing() throws MyException {
         fileService.countRecords(file.resolveSibling("missing.csv").toString());
+    }
+
+    @Test(expected = MyException.class)
+    public void testCountRecordsNegativeNull() throws MyException {
+        fileService.countRecords(null);
+    }
+
+    @Test(expected = MyException.class)
+    public void testCountRecordsNegativeBlank() throws MyException {
+        fileService.countRecords("   ");
+    }
+
+    @Test(expected = MyException.class)
+    public void testCountRecordsNegativeDirectory() throws MyException {
+        fileService.countRecords(temporaryFolder.getRoot().getAbsolutePath());
+    }
+
+    @Test
+    public void testCountRecordsIgnoresBlankLines() throws IOException, MyException {
+        Path blankLines = temporaryFolder.newFile("blanks.csv").toPath();
+        Files.write(blankLines, List.of("first", "", "   ", "second"));
+
+        assertEquals(2, fileService.countRecords(blankLines.toString()));
+    }
+
+    @Test(expected = MyException.class)
+    public void testResolvePathNegativeBlank() throws MyException {
+        fileService.resolvePath("   ");
+    }
+
+    @Test(expected = MyException.class)
+    public void testResolvePathNegativeInvalidPath() throws MyException {
+        fileService.resolvePath("bad\0name.csv");
+    }
+
+    @Test
+    public void testResolvePathNegativeUnreadable() throws IOException {
+        Path locked = temporaryFolder.newFile("locked.csv").toPath();
+        Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("---------"));
+        try {
+            Assume.assumeFalse("Файл доступен для чтения (например, запуск от root)",
+                    Files.isReadable(locked));
+            try {
+                fileService.resolvePath(locked.toString());
+                fail("Ожидалось MyException для нечитаемого файла");
+            } catch (MyException expected) {
+                assertTrue(expected.getMessage().contains("not readable"));
+            }
+        } finally {
+            Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rw-------"));
+        }
     }
 
     @Test(expected = MyException.class)
