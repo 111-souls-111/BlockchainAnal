@@ -5,7 +5,12 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import ru.sfedu.blockchain.beans.Anomaly;
 import ru.sfedu.blockchain.beans.Block;
+import ru.sfedu.blockchain.beans.LogEvent;
+import ru.sfedu.blockchain.beans.enums.AnomalyType;
+import ru.sfedu.blockchain.beans.enums.EntityType;
+import ru.sfedu.blockchain.dataprovider.DataProviderException;
 import ru.sfedu.blockchain.dataprovider.XmlDataProvider;
 
 import java.io.IOException;
@@ -17,6 +22,7 @@ import java.util.Optional;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class XmlDataProviderTest extends TestBase {
@@ -130,6 +136,81 @@ public class XmlDataProviderTest extends TestBase {
     @Test(expected = IllegalArgumentException.class)
     public void testDeleteNull() {
         provider.deleteRecord(null);
+    }
+
+    @Test
+    public void testEnumFieldsRoundtrip() throws IOException {
+        Path anomalyFile = temporaryFolder.newFolder("anomaly").toPath().resolve("anomaly.xml");
+        XmlDataProvider<Anomaly> anomalyProvider = new XmlDataProvider<>(Anomaly.class, anomalyFile);
+        anomalyProvider.initDataSource();
+        try {
+            Anomaly saved = anomalyProvider.saveRecord(new Anomaly(EntityType.TRANSACTION, "0xtx",
+                    AnomalyType.SUSPICIOUS_VOLUME, "large value"));
+
+            Anomaly found = anomalyProvider.getRecordById(saved.getId()).get();
+
+            assertEquals(EntityType.TRANSACTION, found.getEntityType());
+            assertEquals(AnomalyType.SUSPICIOUS_VOLUME, found.getAnomalyType());
+            assertEquals("0xtx", found.getEntityId());
+        } finally {
+            anomalyProvider.close();
+        }
+    }
+
+    @Test
+    public void testLongLogEventDataRoundtrip() throws IOException {
+        Path logFile = temporaryFolder.newFolder("logs").toPath().resolve("logevent.xml");
+        XmlDataProvider<LogEvent> logProvider = new XmlDataProvider<>(LogEvent.class, logFile);
+        logProvider.initDataSource();
+        try {
+            String longData = "cd".repeat(4096);
+            LogEvent saved = logProvider.saveRecord(
+                    new LogEvent("0xtx", "0xcontract", "0xevent", longData));
+
+            LogEvent found = logProvider.getRecordById(saved.getId()).get();
+
+            assertEquals(longData, found.getData());
+        } finally {
+            logProvider.close();
+        }
+    }
+
+    @Test
+    public void testNullFieldsRoundtrip() {
+        Block block = new Block();
+        block.setBlockNumber(9L);
+
+        Block saved = provider.saveRecord(block);
+        Block found = provider.getRecordById(saved.getId()).get();
+
+        assertNull(found.getBlockHash());
+        assertNull(found.getParentHash());
+        assertNull(found.getTimestamp());
+        assertEquals(Long.valueOf(9L), found.getBlockNumber());
+    }
+
+    @Test
+    public void testInitDoesNotOverwriteExistingData() {
+        provider.saveRecord(createBlock());
+
+        provider.initDataSource();
+
+        assertEquals(1, provider.findAll().size());
+    }
+
+    @Test(expected = DataProviderException.class)
+    public void testMalformedXmlNegative() throws IOException {
+        Files.writeString(file, "<ArrayList><item>");
+        provider.initDataSource();
+
+        provider.findAll();
+    }
+
+    @Test
+    public void testMissingFileReturnsEmptyList() throws IOException {
+        Files.delete(file);
+
+        assertTrue(provider.findAll().isEmpty());
     }
 
     @Test(expected = IllegalArgumentException.class)

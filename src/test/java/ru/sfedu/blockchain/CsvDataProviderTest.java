@@ -5,9 +5,16 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import ru.sfedu.blockchain.beans.Anomaly;
 import ru.sfedu.blockchain.beans.Block;
+import ru.sfedu.blockchain.beans.IndexerStatus;
+import ru.sfedu.blockchain.beans.LogEvent;
 import ru.sfedu.blockchain.beans.Transaction;
+import ru.sfedu.blockchain.beans.enums.AnomalyType;
+import ru.sfedu.blockchain.beans.enums.EntityType;
+import ru.sfedu.blockchain.beans.enums.IndexerState;
 import ru.sfedu.blockchain.dataprovider.CsvDataProvider;
+import ru.sfedu.blockchain.dataprovider.DataProviderException;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -19,6 +26,7 @@ import java.util.Optional;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class CsvDataProviderTest extends TestBase {
@@ -168,6 +176,116 @@ public class CsvDataProviderTest extends TestBase {
     @Test(expected = IllegalArgumentException.class)
     public void testDeleteNull() {
         provider.deleteRecord(null);
+    }
+
+    @Test
+    public void testEnumFieldsRoundtrip() throws IOException {
+        Path anomalyFile = temporaryFolder.newFolder("anomaly").toPath().resolve("anomaly.csv");
+        CsvDataProvider<Anomaly> anomalyProvider = new CsvDataProvider<>(Anomaly.class, anomalyFile);
+        anomalyProvider.initDataSource();
+        try {
+            Anomaly saved = anomalyProvider.saveRecord(new Anomaly(EntityType.ADDRESS, "0xaddr",
+                    AnomalyType.HIGH_FREQUENCY, "too many transfers"));
+
+            Anomaly found = anomalyProvider.getRecordById(saved.getId()).get();
+
+            assertEquals(EntityType.ADDRESS, found.getEntityType());
+            assertEquals(AnomalyType.HIGH_FREQUENCY, found.getAnomalyType());
+            assertEquals("0xaddr", found.getEntityId());
+            assertEquals("too many transfers", found.getDescription());
+        } finally {
+            anomalyProvider.close();
+        }
+    }
+
+    @Test
+    public void testIndexerStatusRoundtrip() throws IOException {
+        Path statusFile = temporaryFolder.newFolder("status").toPath().resolve("indexerstatus.csv");
+        CsvDataProvider<IndexerStatus> statusProvider =
+                new CsvDataProvider<>(IndexerStatus.class, statusFile);
+        statusProvider.initDataSource();
+        try {
+            IndexerStatus saved = statusProvider.saveRecord(
+                    new IndexerStatus(42L, IndexerState.SYNCING));
+
+            IndexerStatus found = statusProvider.getRecordById(saved.getId()).get();
+
+            assertEquals(Long.valueOf(42L), found.getLastProcessedBlock());
+            assertEquals(IndexerState.SYNCING, found.getStatus());
+        } finally {
+            statusProvider.close();
+        }
+    }
+
+    @Test
+    public void testLongLogEventDataRoundtrip() throws IOException {
+        Path logFile = temporaryFolder.newFolder("logs").toPath().resolve("logevent.csv");
+        CsvDataProvider<LogEvent> logProvider = new CsvDataProvider<>(LogEvent.class, logFile);
+        logProvider.initDataSource();
+        try {
+            String longData = "ab".repeat(4096);
+            LogEvent saved = logProvider.saveRecord(
+                    new LogEvent("0xtx", "0xcontract", "0xevent", longData));
+
+            LogEvent found = logProvider.getRecordById(saved.getId()).get();
+
+            assertEquals(longData, found.getData());
+        } finally {
+            logProvider.close();
+        }
+    }
+
+    @Test
+    public void testNullFieldsRoundtrip() {
+        Block block = new Block();
+        block.setBlockNumber(7L);
+
+        Block saved = provider.saveRecord(block);
+        Block found = provider.getRecordById(saved.getId()).get();
+
+        assertNull(found.getBlockHash());
+        assertNull(found.getParentHash());
+        assertNull(found.getTimestamp());
+        assertEquals(Long.valueOf(7L), found.getBlockNumber());
+    }
+
+    @Test
+    public void testInitDoesNotOverwriteExistingData() {
+        provider.saveRecord(createBlock());
+
+        provider.initDataSource();
+
+        assertEquals(1, provider.findAll().size());
+    }
+
+    @Test(expected = DataProviderException.class)
+    public void testInvalidEnumValueNegative() throws IOException {
+        Path anomalyFile = temporaryFolder.newFolder("bad-enum").toPath().resolve("anomaly.csv");
+        Files.write(anomalyFile, List.of(
+                "anomalyType,createdDate,description,entityId,entityType,id",
+                "NOT_A_TYPE,,,,,1"));
+        CsvDataProvider<Anomaly> anomalyProvider = new CsvDataProvider<>(Anomaly.class, anomalyFile);
+
+        anomalyProvider.findAll();
+    }
+
+    @Test(expected = DataProviderException.class)
+    public void testInvalidNumericValueNegative() throws IOException {
+        Path txFile = temporaryFolder.newFolder("bad-number").toPath().resolve("transaction.csv");
+        Files.write(txFile, List.of(
+                "blockNumber,createdDate,fromAddress,id,status,timestamp,toAddress,txHash,value",
+                ",,,,,,,,not-a-number"));
+        CsvDataProvider<Transaction> transactionProvider =
+                new CsvDataProvider<>(Transaction.class, txFile);
+
+        transactionProvider.findAll();
+    }
+
+    @Test
+    public void testMissingFileReturnsEmptyList() throws IOException {
+        Files.delete(file);
+
+        assertTrue(provider.findAll().isEmpty());
     }
 
     @Test(expected = IllegalArgumentException.class)
