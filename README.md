@@ -31,11 +31,14 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
   `MongoHistoryRepository`), поиск по классу, автору, статусу и идентификатору.
   При недоступной MongoDB CRUD-операция продолжает работу, ошибка логируется.
 - **Файловые источники** — `IDataProvider` с CRUD-реализациями CSV и XML
-  (`DataProviderFactory`), опциональная автоматическая запись истории.
+  (`DataProviderFactory`), поддержка enum-полей и null-значений, опциональная
+  автоматическая запись истории.
 - **Реляционные источники** — универсальный `JdbcDataProvider` для PostgreSQL и H2,
   выбор платформы настройкой `db.platform`, слой запросов `IQueryProvider`
   (`findBy`, `findOneBy`, `findBetween`, `existsBy`, `count`, `max`) и индексы
-  по ключевым колонкам. Фабрика — `DatabaseProviderFactory`.
+  по ключевым колонкам. Длинные данные логов (`logevent.data`) хранятся в `TEXT`,
+  старая схема `VARCHAR(2048)` автоматически мигрирует при инициализации.
+  Фабрика — `DatabaseProviderFactory`.
 - **Ethereum JSON-RPC** — клиент `EthereumRpcClient` на `java.net.http.HttpClient`
   и Jackson (без web3j): `eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber`,
   `eth_getBlockByHash`, `eth_getTransactionReceipt`, `eth_getLogs`; маппинг блоков,
@@ -57,7 +60,7 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
   `--follow`, кодами возврата 0/1/2, табличным выводом по умолчанию и выбором
   формата `--format table|json`, флагом `--verbose` для DEBUG в консоли.
   Подробности — в [readme.txt](readme.txt).
-- **Тесты** — 432 модульных теста JUnit 4 (1 пропускается по флагу интеграционного
+- **Тесты** — 505 модульных тестов JUnit 4 (1 пропускается по флагу интеграционного
   теста Ethereum): H2, встроенные PostgreSQL (zonky) и MongoDB
   (`mongo-java-server`), заглушки RPC; Docker для тестов не требуется.
 
@@ -109,6 +112,7 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
 После `mvn clean package` в `target/` создаётся исполняемый JAR
 `blockchainAnal-1.0-SNAPSHOT.jar` (и исходный `original-*.jar`).
 JavaDoc генерируется в `target/reports/apidocs/index.html`.
+Краткая сводка-шпаргалка по ЛР5–ЛР7 — в [docs/SUMMARY_LR5-LR7.md](docs/SUMMARY_LR5-LR7.md).
 
 Тесты автономны: MongoDB и PostgreSQL запускаются встроенно внутри тестового
 процесса. Сетевой интеграционный тест Ethereum (`EthereumRpcIntegrationTest`)
