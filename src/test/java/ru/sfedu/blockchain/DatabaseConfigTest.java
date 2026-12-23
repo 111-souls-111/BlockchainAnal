@@ -64,6 +64,42 @@ public class DatabaseConfigTest {
     }
 
     @Test
+    public void testPlatformSwitchesFromYamlConfig() throws IOException {
+        File file = temporaryFolder.newFile("db.yml");
+        Files.write(file.toPath(), Arrays.asList(
+                "settings:",
+                "  db.platform: h2",
+                "  db.url: jdbc:h2:mem:yaml",
+                "  db.user: sa"), StandardCharsets.UTF_8);
+
+        DatabaseConfig config = DatabaseConfig.load(file.getAbsolutePath());
+
+        assertEquals(DbPlatform.H2, config.getPlatform());
+        assertEquals("jdbc:h2:mem:yaml", config.getUrl());
+        assertEquals("sa", config.getUser());
+    }
+
+    @Test
+    public void testPlatformSwitchesFromXmlConfig() throws IOException {
+        File file = temporaryFolder.newFile("db.xml");
+        Files.write(file.toPath(), Arrays.asList(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+                "<environment>",
+                "  <settings>",
+                "    <setting name=\"db.platform\">h2</setting>",
+                "    <setting name=\"db.url\">jdbc:h2:mem:xml</setting>",
+                "    <setting name=\"db.user\">sa</setting>",
+                "  </settings>",
+                "</environment>"), StandardCharsets.UTF_8);
+
+        DatabaseConfig config = DatabaseConfig.load(file.getAbsolutePath());
+
+        assertEquals(DbPlatform.H2, config.getPlatform());
+        assertEquals("jdbc:h2:mem:xml", config.getUrl());
+        assertEquals("sa", config.getUser());
+    }
+
+    @Test
     public void testJvmPropertyOverridesConfigFile() {
         System.setProperty(Constants.DB_PLATFORM_PROPERTY, "h2");
         System.setProperty(Constants.DB_URL_PROPERTY, "jdbc:h2:mem:override");
