@@ -3,6 +3,7 @@ package ru.sfedu.blockchain.dataprovider;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.dataformat.xml.XmlMapper;
+import com.fasterxml.jackson.dataformat.xml.deser.FromXmlParser;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.apache.log4j.Logger;
 import ru.sfedu.blockchain.beans.BaseEntity;
@@ -34,6 +35,7 @@ public class XmlDataProvider<T extends BaseEntity> extends AbstractFileDataProvi
         this.mapper = XmlMapper.builder()
                 .addModule(new JavaTimeModule())
                 .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+                .enable(FromXmlParser.Feature.EMPTY_ELEMENT_AS_NULL)
                 .build();
         this.listType = mapper.getTypeFactory().constructCollectionType(ArrayList.class, entityClass);
         log.debug("XmlDataProvider[1]: created for " + entityClass.getSimpleName());

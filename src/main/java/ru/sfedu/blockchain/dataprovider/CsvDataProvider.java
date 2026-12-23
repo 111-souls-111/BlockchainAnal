@@ -158,28 +158,41 @@ public class CsvDataProvider<T extends BaseEntity> extends AbstractFileDataProvi
         return String.valueOf(value);
     }
 
+    @SuppressWarnings({"unchecked", "rawtypes"})
     private Optional<Object> convertValue(String value, Class<?> type) {
         if (value == null || value.isEmpty()) {
             return Optional.empty();
         }
-        if (type == String.class) {
-            return Optional.of(value);
+        try {
+            if (type == String.class) {
+                return Optional.of(value);
+            }
+            if (type == Long.class || type == long.class) {
+                return Optional.of(Long.valueOf(value));
+            }
+            if (type == Integer.class || type == int.class) {
+                return Optional.of(Integer.valueOf(value));
+            }
+            if (type == Boolean.class || type == boolean.class) {
+                return Optional.of(Boolean.valueOf(value));
+            }
+            if (type == BigDecimal.class) {
+                return Optional.of(new BigDecimal(value));
+            }
+            if (type == LocalDateTime.class) {
+                return Optional.of(LocalDateTime.parse(value, DateTimeFormatter.ISO_LOCAL_DATE_TIME));
+            }
+            if (type.isEnum()) {
+                return Optional.of(Enum.valueOf((Class<? extends Enum>) type, value));
+            }
+            throw new DataProviderException("Unsupported CSV field type: " + type.getName());
+        } catch (DataProviderException ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            log.error("CsvDataProvider[10]: error converting '" + value + "' to "
+                    + type.getSimpleName() + ": " + ex.getMessage());
+            throw new DataProviderException("Invalid CSV value '" + value + "' for "
+                    + type.getSimpleName(), ex);
         }
-        if (type == Long.class || type == long.class) {
-            return Optional.of(Long.valueOf(value));
-        }
-        if (type == Integer.class || type == int.class) {
-            return Optional.of(Integer.valueOf(value));
-        }
-        if (type == Boolean.class || type == boolean.class) {
-            return Optional.of(Boolean.valueOf(value));
-        }
-        if (type == BigDecimal.class) {
-            return Optional.of(new BigDecimal(value));
-        }
-        if (type == LocalDateTime.class) {
-            return Optional.of(LocalDateTime.parse(value, DateTimeFormatter.ISO_LOCAL_DATE_TIME));
-        }
-        throw new DataProviderException("Unsupported CSV field type: " + type.getName());
     }
 }
