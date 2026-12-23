@@ -385,6 +385,23 @@ public class IndexerServiceTest extends TestBase {
     }
 
     @Test
+    public void testSyncStoresLongLogData() throws Exception {
+        String longData = "0x" + "ab".repeat(2500);
+        rpc.putBlock(block(1, "0xb1", "0xgenesis", 1_700_000_000L, "0xtx1"));
+        rpc.putReceipt(receipt("0xtx1", true,
+                rawLog("0xtx1", ADDRESS_CONTRACT, longData)));
+
+        IndexingResult result = indexer.sync(1, 1);
+
+        assertTrue(result.isSuccess());
+        assertEquals(1, result.getLogsSaved());
+        LogEvent event = logProvider.findAll().get(0);
+        assertEquals(longData, event.getData());
+        assertEquals(Long.valueOf(1L), stateStore.load().get().getLastProcessedBlock());
+        assertEquals(IndexerState.SYNCING, stateStore.load().get().getStatus());
+    }
+
+    @Test
     public void testStartAndStopBackgroundIndexing() throws Exception {
         rpc.putBlock(block(1, "0xb1", "0xgenesis", 1_700_000_000L, "0xtx1"));
         rpc.putReceipt(receipt("0xtx1", true));
@@ -394,7 +411,7 @@ public class IndexerServiceTest extends TestBase {
         assertFalse(indexer.start());
 
         long deadline = System.currentTimeMillis() + 5000L;
-        while (System.currentTimeMillis() < deadline && blockProvider.count() < 1L) {
+        while (System.currentTimeMillis() < deadline && stateStore.lastProcessedBlock(-1L) < 1L) {
             Thread.sleep(20L);
         }
         assertEquals(1L, blockProvider.count());
@@ -508,6 +525,16 @@ public class IndexerServiceTest extends TestBase {
             logArray.add(log);
         }
         return receipt;
+    }
+
+    private JsonNode rawLog(String txHash, String contractAddress, String data) {
+        ObjectNode log = JSON.createObjectNode();
+        log.put("transactionHash", txHash);
+        log.put("address", contractAddress);
+        ArrayNode topics = log.putArray("topics");
+        topics.add("0x" + "f".repeat(64));
+        log.put("data", data);
+        return log;
     }
 
     private JsonNode transferLog(String txHash, String contractAddress, long amount) {
