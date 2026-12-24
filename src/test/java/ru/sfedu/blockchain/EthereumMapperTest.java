@@ -136,14 +136,24 @@ public class EthereumMapperTest {
     }
 
     @Test
-    public void testErc721TransferLogIsSkipped() throws Exception {
+    public void testErc721TransferLogSupported() throws Exception {
+        String from = "0x" + "0".repeat(24) + "a".repeat(40);
+        String to = "0x" + "0".repeat(24) + "b".repeat(40);
         JsonNode erc721 = JSON.readTree("{\"address\":\"0xnft\",\"topics\":[\""
-                + EthereumMapper.ERC20_TRANSFER_TOPIC + "\",\"0xfrom\",\"0xto\",\"0x1\"],"
+                + EthereumMapper.ERC20_TRANSFER_TOPIC + "\",\"" + from + "\",\""
+                + to + "\",\"0x1\"],"
                 + "\"data\":\"0x\",\"transactionHash\":\"0xtx\"}");
-        List<JsonNode> nodes = java.util.Arrays.asList(erc721);
+        List<JsonNode> nodes = Collections.singletonList(erc721);
 
-        assertFalse(mapper.isTransferLog(erc721));
-        assertEquals(Collections.emptyList(), mapper.mapTokenTransfers(nodes));
+        assertTrue(mapper.isTransferLog(erc721));
+        List<TokenTransfer> transfers = mapper.mapTokenTransfers(nodes);
+        assertEquals(1, transfers.size());
+        TokenTransfer transfer = transfers.get(0);
+        assertEquals("0x" + "a".repeat(40), transfer.getFromAddress());
+        assertEquals("0x" + "b".repeat(40), transfer.getToAddress());
+        assertEquals(BigDecimal.ONE, transfer.getAmount());
+        assertEquals("0xnft", transfer.getContractAddress());
+        assertNull(transfer.getTokenId());
     }
 
     @Test

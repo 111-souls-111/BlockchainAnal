@@ -162,7 +162,8 @@ public class BlockchainService implements IBlockchainService {
         IEthereumRpcClient rpcClient = new EthereumRpcClient(ethConfig);
         IndexerService indexer = new IndexerService(rpcClient, new EthereumMapper(),
                 blockProvider, transactionProvider, logProvider,
-                tokenTransferProvider, reorganizationProvider, stateStore, ethConfig);
+                tokenTransferProvider, reorganizationProvider, stateStore, ethConfig,
+                addressProvider, tokenProvider, anomalyProvider);
 
         log.debug("create[3]: blockchain service created for platform=" + dbConfig.getPlatform());
         return new BlockchainService(blockProvider, transactionProvider, addressProvider,
@@ -450,8 +451,10 @@ public class BlockchainService implements IBlockchainService {
             String normalized = normalizeAddress(address);
             List<Transaction> outgoing = transactionProvider.findBy("fromAddress", normalized);
             List<Transaction> incoming = transactionProvider.findBy("toAddress", normalized);
+            List<TokenTransfer> transfers = loadTokenTransfers(normalized);
             Optional<Address> storedAddress = addressProvider.findOneBy("address", normalized);
-            if (outgoing.isEmpty() && incoming.isEmpty() && !storedAddress.isPresent()) {
+            if (outgoing.isEmpty() && incoming.isEmpty()
+                    && transfers.isEmpty() && !storedAddress.isPresent()) {
                 log.info("getAddressSummary[2]: address not found: " + normalized);
                 return OperationResult.notFound("Address not found: " + normalized);
             }
@@ -480,15 +483,27 @@ public class BlockchainService implements IBlockchainService {
                 firstSeen = minDateTime(firstSeen, transaction.getTimestamp());
                 lastActive = maxDateTime(lastActive, transaction.getTimestamp());
             }
+            for (TokenTransfer transfer : transfers) {
+                if (transfer.getTxHash() == null) {
+                    continue;
+                }
+                Optional<Transaction> transferTransaction =
+                        transactionProvider.findOneBy("txHash", transfer.getTxHash());
+                if (transferTransaction.isPresent()) {
+                    LocalDateTime timestamp = transferTransaction.get().getTimestamp();
+                    firstSeen = minDateTime(firstSeen, timestamp);
+                    lastActive = maxDateTime(lastActive, timestamp);
+                }
+            }
 
-            long transferCount = countTokenTransfers(normalized);
             boolean contract = storedAddress
                     .map(Address::isContract)
                     .map(Boolean::booleanValue)
-                    .orElse(false);
+                    .orElse(false)
+                    || tokenTransferProvider.existsBy("contractAddress", normalized);
             AddressSummary summary = new AddressSummary(normalized, transactionKeys.size(),
                     outgoing.size(), incoming.size(), totalSent, totalReceived,
-                    totalReceived.subtract(totalSent), transferCount, contract,
+                    totalReceived.subtract(totalSent), transfers.size(), contract,
                     firstSeen, lastActive);
             log.info("getAddressSummary[3]: " + summary);
             return OperationResult.success(summary, "Address summary calculated");
@@ -522,6 +537,7 @@ public class BlockchainService implements IBlockchainService {
             }
 
             Map<String, AddressStats> statsByAddress = new HashMap<>();
+            Set<String> contractAddresses = new HashSet<>();
             for (Transaction transaction : transactions) {
                 String key = transactionKey(transaction);
                 if (transaction.getFromAddress() != null) {
@@ -548,6 +564,9 @@ public class BlockchainService implements IBlockchainService {
                 addTransfer(statsByAddress, transfer.getFromAddress(), key);
                 addTransfer(statsByAddress, transfer.getToAddress(), key);
                 addTransfer(statsByAddress, transfer.getContractAddress(), key);
+                if (transfer.getContractAddress() != null) {
+                    contractAddresses.add(transfer.getContractAddress());
+                }
             }
 
             List<AddressSummary> summaries = new ArrayList<>();
@@ -559,7 +578,8 @@ public class BlockchainService implements IBlockchainService {
                     firstSeen = minDateTime(firstSeen, stored.getFirstSeen());
                     lastActive = maxDateTime(lastActive, stored.getLastActive());
                 }
-                boolean contract = stored != null && Boolean.TRUE.equals(stored.isContract());
+                boolean contract = (stored != null && Boolean.TRUE.equals(stored.isContract()))
+                        || contractAddresses.contains(stats.address);
                 summaries.add(new AddressSummary(stats.address, stats.transactionKeys.size(),
                         stats.sentCount, stats.receivedCount, stats.totalSent, stats.totalReceived,
                         stats.totalReceived.subtract(stats.totalSent), stats.transferKeys.size(),
@@ -609,19 +629,7 @@ public class BlockchainService implements IBlockchainService {
         log.info("getTokenTransfers[1]: address=" + address);
         try {
             String normalized = normalizeAddress(address);
-            List<TokenTransfer> from = tokenTransferProvider.findBy("fromAddress", normalized);
-            List<TokenTransfer> to = tokenTransferProvider.findBy("toAddress", normalized);
-            List<TokenTransfer> contract =
-                    tokenTransferProvider.findBy("contractAddress", normalized);
-            Map<String, TokenTransfer> unique = new LinkedHashMap<>();
-            for (List<TokenTransfer> transfers : java.util.Arrays.asList(from, to, contract)) {
-                for (TokenTransfer transfer : transfers) {
-                    unique.putIfAbsent(transferKey(transfer), transfer);
-                }
-            }
-            List<TokenTransfer> result = new ArrayList<>(unique.values());
-            result.sort(Comparator.comparing(TokenTransfer::getId,
-                    Comparator.nullsLast(Comparator.naturalOrder())));
+            List<TokenTransfer> result = loadTokenTransfers(normalized);
             log.info("getTokenTransfers[2]: found=" + result.size());
             return OperationResult.success(result, "Token transfers loaded");
         } catch (RuntimeException ex) {
@@ -717,7 +725,7 @@ public class BlockchainService implements IBlockchainService {
         return -1L;
     }
 
-    private long countTokenTransfers(String address) {
+    private List<TokenTransfer> loadTokenTransfers(String address) {
         Map<String, TokenTransfer> unique = new LinkedHashMap<>();
         for (List<TokenTransfer> transfers : java.util.Arrays.asList(
                 tokenTransferProvider.findBy("fromAddress", address),
@@ -727,7 +735,10 @@ public class BlockchainService implements IBlockchainService {
                 unique.putIfAbsent(transferKey(transfer), transfer);
             }
         }
-        return unique.size();
+        List<TokenTransfer> result = new ArrayList<>(unique.values());
+        result.sort(Comparator.comparing(TokenTransfer::getId,
+                Comparator.nullsLast(Comparator.naturalOrder())));
+        return result;
     }
 
     private void addTransfer(Map<String, AddressStats> statsByAddress,

@@ -142,7 +142,11 @@ public class EthereumMapper {
             optionalText(item, "address").ifPresent(transfer::setContractAddress);
             transfer.setFromAddress(EthereumHex.toAddress(topics.get(1).asText()));
             transfer.setToAddress(EthereumHex.toAddress(topics.get(2).asText()));
-            transfer.setAmount(EthereumHex.toBigDecimal(text(item, "data")));
+            if (topics.size() == 4) {
+                transfer.setAmount(BigDecimal.ONE);
+            } else {
+                transfer.setAmount(EthereumHex.toBigDecimal(text(item, "data")));
+            }
             transfers.add(transfer);
         }
         log.debug("mapTokenTransfers[2]: mapped transfers = " + transfers.size());
@@ -150,25 +154,32 @@ public class EthereumMapper {
     }
 
     /**
-     * Проверяет, является ли лог событием перевода токена (Transfer).
+     * Проверяет, является ли лог событием перевода токена (Transfer) ERC-20 или ERC-721.
      *
      * @param log JSON-узел лога
-     * @return true, если лог содержит три topic и непустые hex-данные перевода.
+     * @return true, если лог содержит сигнатуру Transfer и корректные topic/данные перевода.
      */
     public boolean isTransferLog(JsonNode log) {
         if (log == null || !log.isObject()) {
             return false;
         }
         JsonNode topics = log.get("topics");
-        if (topics == null || !topics.isArray() || topics.size() != 3
+        if (topics == null || !topics.isArray() || topics.size() < 3 || topics.size() > 4
                 || !ERC20_TRANSFER_TOPIC.equalsIgnoreCase(topics.get(0).asText())) {
             return false;
         }
-        JsonNode data = log.get("data");
-        if (data == null || data.isNull()) {
-            return false;
+        for (int index = 1; index < topics.size(); index++) {
+            JsonNode topic = topics.get(index);
+            if (topic == null || topic.isNull() || topic.asText().isBlank()) {
+                return false;
+            }
         }
-        String value = data.asText();
+        JsonNode data = log.get("data");
+        String value = data == null || data.isNull() ? "" : data.asText();
+        if (topics.size() == 4) {
+            return value.isBlank() || "0x".equalsIgnoreCase(value)
+                    || (value.startsWith("0x") && value.length() > 2);
+        }
         return value.startsWith("0x") && value.length() > 2;
     }
 
