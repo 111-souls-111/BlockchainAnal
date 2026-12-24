@@ -122,7 +122,8 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
 JavaDoc генерируется в `target/reports/apidocs/index.html`.
 Краткая сводка-шпаргалка по ЛР5–ЛР7 — в [docs/SUMMARY_LR5-LR7.md](docs/SUMMARY_LR5-LR7.md),
 карта физического хранения данных и подключения в DBeaver — в
-[docs/DATA_LOCATIONS.md](docs/DATA_LOCATIONS.md).
+[docs/DATA_LOCATIONS.md](docs/DATA_LOCATIONS.md), полная пошаговая инструкция
+запуска — в [docs/LAUNCH.md](docs/LAUNCH.md).
 
 Тесты автономны: MongoDB и PostgreSQL запускаются встроенно внутри тестового
 процесса. Сетевой интеграционный тест Ethereum (`EthereumRpcIntegrationTest`)
