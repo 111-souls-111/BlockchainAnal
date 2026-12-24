@@ -43,24 +43,32 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
   и Jackson (без web3j): `eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber`,
   `eth_getBlockByHash`, `eth_getTransactionReceipt`, `eth_getLogs`; маппинг блоков,
   транзакций, логов и ERC-20 `Transfer`-событий (`EthereumMapper`).
-- **Индексатор** — `IndexerService`: синхронизация диапазона и от последнего блока,
-  повторные попытки с backoff, чтение чеков/логов, идемпотентная запись,
-  обнаружение реорганизаций с откатом осиротевших блоков и записью `Reorganization`,
-  сохранение состояния в `IndexerStateStore`, фоновый режим `start`/`stop`.
+- **Индексатор** — `IndexerService`: синхронизация диапазона и от последнего блока
+  пакетами `batchSize`, проверка `eth_chainId`, повторные попытки с backoff,
+  чтение чеков/логов, идемпотентная запись, обнаружение реорганизаций с откатом
+  осиротевших блоков и записью `Reorganization`, защита от ложного реорга при
+  временно недоступном каноническом блоке, состояние `LAG` при отставании от
+  вершины цепи, сохранение `Address`/`Token` и связывание `TokenTransfer.tokenId`,
+  поддержка ERC-20 и ERC-721 `Transfer`, очистка устаревших токенов/аномалий при
+  реорге, сохранение состояния в `IndexerStateStore`, фоновый режим `start`/`stop`.
 - **Сервисный слой** — `IBlockchainService` / `BlockchainService`: синхронизация,
   управление индексатором, статус и скорость, блоки, транзакции, сводка и топ
-  адресов, токены, переводы, логи, аномалии, реорганизации.
+  адресов (с учётом токен-переводов), токены, переводы, логи, аномалии, запуск
+  детектора `detectAnomalies()`, реорганизации.
 - **Детектор аномалий** — `AnomalyDetector`: подозрительный объём перевода
   (`SUSPICIOUS_VOLUME`), высокая частота транзакций адреса за окно
   (`HIGH_FREQUENCY`), взаимодействие с адресом-миксером (`MIXER_INTERACTION`);
-  идемпотентное сохранение результатов `detectAndSave()`.
+  `detectAndSave()` сохраняет новые аномалии и обновляет описания существующих
+  при изменении порогов; запускается через `service anomalies --detect` и
+  автоматически после успешной синхронизации через сервис.
 - **CLI** — исполняемый JAR (`ru.sfedu.blockchain.App`) с провайдерами
   `csv`, `xml`, `db`, `eth`, `service`, `history`, командами CRUD и аналитики,
   флагом `--history` для записи изменений в MongoDB, режимом
   `--follow`, кодами возврата 0/1/2, табличным выводом по умолчанию и выбором
   формата `--format table|json`, флагом `--verbose` для DEBUG в консоли.
-  Подробности — в [readme.txt](readme.txt).
-- **Тесты** — 505 модульных тестов JUnit 4 (1 пропускается по флагу интеграционного
+  Подробности — в [readme.txt](readme.txt); где физически лежат данные CRUD —
+  в [docs/DATA_LOCATIONS.md](docs/DATA_LOCATIONS.md).
+- **Тесты** — 518 модульных тестов JUnit 4 (1 пропускается по флагу интеграционного
   теста Ethereum): H2, встроенные PostgreSQL (zonky) и MongoDB
   (`mongo-java-server`), заглушки RPC; Docker для тестов не требуется.
 
@@ -112,7 +120,9 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
 После `mvn clean package` в `target/` создаётся исполняемый JAR
 `blockchainAnal-1.0-SNAPSHOT.jar` (и исходный `original-*.jar`).
 JavaDoc генерируется в `target/reports/apidocs/index.html`.
-Краткая сводка-шпаргалка по ЛР5–ЛР7 — в [docs/SUMMARY_LR5-LR7.md](docs/SUMMARY_LR5-LR7.md).
+Краткая сводка-шпаргалка по ЛР5–ЛР7 — в [docs/SUMMARY_LR5-LR7.md](docs/SUMMARY_LR5-LR7.md),
+карта физического хранения данных и подключения в DBeaver — в
+[docs/DATA_LOCATIONS.md](docs/DATA_LOCATIONS.md).
 
 Тесты автономны: MongoDB и PostgreSQL запускаются встроенно внутри тестового
 процесса. Сетевой интеграционный тест Ethereum (`EthereumRpcIntegrationTest`)
@@ -201,6 +211,9 @@ MongoDB — на `localhost:27017`.
         --provider service --command status --format json --verbose
 
     java -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
+        --provider service --command anomalies --detect
+
+    java -jar target/blockchainAnal-1.0-SNAPSHOT.jar \
         --provider csv --command create --entity Block \
         --args "blockNumber=1,blockHash=0x01" --history
 
@@ -274,6 +287,7 @@ MongoDB — на `localhost:27017`.
         OperationResult<Block> block = service.getBlock(19000000L);
         OperationResult<AddressSummary> summary = service.getAddressSummary("0x...");
         OperationResult<List<Anomaly>> anomalies = service.getAnomalies();
+        OperationResult<List<Anomaly>> detected = service.detectAnomalies();
         OperationResult<IndexerSpeed> speed = service.getIndexerSpeed(
                 new TimeRange(LocalDateTime.now().minusHours(1), LocalDateTime.now()));
     }

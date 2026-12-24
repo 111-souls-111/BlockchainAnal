@@ -38,8 +38,14 @@ Anomaly, Reorganization, IndexerStatus.
 Даты в формате ISO: 2026-01-31T12:00:00. Enum-значения без учёта регистра.
 
 Каталог файлов для csv/xml: JVM-свойство -Dblockchain.data.dir (по умолчанию data).
+Файлы называются <сущность в нижнем регистре>.csv или .xml, например
+data/block.csv, data/anomaly.xml; data/ исключён из Git.
 Параметры БД для db: db.platform, db.url, db.user, db.password в конфигурационном
 файле или JVM-свойства -Dblockchain.db.platform, -Dblockchain.db.url и т.д.
+Таблицы PostgreSQL/H2 в схеме public: block, transaction, address, token,
+tokentransfer, logevent, anomaly, reorganization, indexerstatus.
+Параметры MongoDB: mongo.uri, mongo.database, mongo.collection (по умолчанию
+mongodb://localhost:27017, blockchain.history).
 
 Примеры:
 
@@ -118,6 +124,8 @@ mongo.collection и actor в конфигурации или JVM-свойств�
     transfers --address <0x...>  Переводы токенов по адресу/контракту
     logs --contract <0x...>      События логов контракта
     anomalies                    Сохранённые аномалии
+    anomalies --detect           Запуск детектора: новые аномалии сохраняются,
+                                 описания существующих обновляются при смене порогов
     reorgs                       Реорганизации
     speed --from <ISO> --to <ISO>
                                  Скорость индексации за период
