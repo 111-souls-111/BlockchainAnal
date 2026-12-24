@@ -122,7 +122,7 @@ public class App {
             arguments = CliArguments.parse(rawArguments);
             outputFormat = resolveOutputFormat(arguments);
         } catch (CliUsageException ex) {
-            log.error("Argument error: " + ex.getMessage());
+            log.error("Argument error: " + ex.getMessage(), ex);
             log.info("Use --help to list available commands");
             return EXIT_USAGE;
         }
@@ -183,11 +183,11 @@ public class App {
                     throw new CliUsageException("Unsupported provider: " + provider);
             }
         } catch (CliUsageException ex) {
-            log.error("Argument error: " + ex.getMessage());
+            log.error("Argument error: " + ex.getMessage(), ex);
             log.info("Use --help to list available commands");
             return EXIT_USAGE;
         } catch (Exception ex) {
-            log.error("Command failed: " + ex.getMessage());
+            log.error("Command failed: " + ex.getMessage(), ex);
             log.debug("Command failure details", ex);
             return EXIT_FAILURE;
         } finally {
@@ -682,7 +682,7 @@ public class App {
                 Thread.sleep(interval);
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
-                log.info("Follow indexing interrupted");
+                log.info("Follow indexing interrupted", ex);
                 return EXIT_SUCCESS;
             }
         }
@@ -808,7 +808,7 @@ public class App {
                 log.info(prefix + ":\n" + TableFormatter.format(data));
             }
         } catch (RuntimeException ex) {
-            log.error("Cannot format output: " + ex.getMessage());
+            log.error("Cannot format output: " + ex.getMessage(), ex);
             log.info(prefix + ": " + data);
         }
     }
@@ -862,7 +862,7 @@ public class App {
             try {
                 service.close();
             } catch (RuntimeException ex) {
-                log.error("Cannot close blockchain service: " + ex.getMessage());
+                log.error("Cannot close blockchain service: " + ex.getMessage(), ex);
             }
         }
     }
@@ -874,7 +874,7 @@ public class App {
         try {
             closeable.close();
         } catch (Exception ex) {
-            log.error("Cannot close provider: " + ex.getMessage());
+            log.error("Cannot close provider: " + ex.getMessage(), ex);
         }
     }
 

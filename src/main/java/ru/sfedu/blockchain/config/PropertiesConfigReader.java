@@ -35,7 +35,7 @@ public class PropertiesConfigReader implements IEnvironmentConfigReader {
         try (Reader reader = ConfigFiles.open(path)) {
             properties.load(reader);
         } catch (IOException ex) {
-            log.error("PropertiesConfigReader[2]: error reading " + path + ": " + ex.getMessage());
+            log.error("PropertiesConfigReader[2]: error reading " + path + ": " + ex.getMessage(), ex);
             throw new ConfigException("Cannot read properties config: " + path, ex);
         }
 
@@ -80,7 +80,7 @@ public class PropertiesConfigReader implements IEnvironmentConfigReader {
         try {
             return Integer.parseInt(key.substring(Constants.MONTHS_PREFIX.length()));
         } catch (NumberFormatException ex) {
-            log.error("PropertiesConfigReader[7]: invalid month key: " + key);
+            log.error("PropertiesConfigReader[7]: invalid month key: " + key, ex);
             throw new ConfigException("Invalid month key in properties: " + key, ex);
         }
     }

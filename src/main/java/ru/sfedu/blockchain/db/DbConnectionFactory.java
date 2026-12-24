@@ -39,11 +39,11 @@ public final class DbConnectionFactory {
             return connection;
         } catch (ClassNotFoundException ex) {
             log.error("open[4]: error - JDBC driver not found: "
-                    + config.getPlatform().getDriverClass());
+                    + config.getPlatform().getDriverClass(), ex);
             throw new DataProviderException(
                     "JDBC driver not found: " + config.getPlatform().getDriverClass(), ex);
         } catch (SQLException ex) {
-            log.error("open[5]: error - cannot connect to " + config.getUrl() + ": " + ex.getMessage());
+            log.error("open[5]: error - cannot connect to " + config.getUrl() + ": " + ex.getMessage(), ex);
             throw new DataProviderException("Cannot connect to database: " + config.getUrl(), ex);
         }
     }

@@ -33,7 +33,7 @@ public class YamlConfigReader implements IEnvironmentConfigReader {
                     + ", settings=" + config.getSettings().size());
             return config;
         } catch (IOException ex) {
-            log.error("YamlConfigReader[3]: error reading " + path + ": " + ex.getMessage());
+            log.error("YamlConfigReader[3]: error reading " + path + ": " + ex.getMessage(), ex);
             throw new ConfigException("Cannot read YAML config: " + path, ex);
         }
     }

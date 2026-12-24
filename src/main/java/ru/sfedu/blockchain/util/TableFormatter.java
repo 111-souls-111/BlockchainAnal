@@ -1,5 +1,7 @@
 package ru.sfedu.blockchain.util;
 
+import org.apache.log4j.Logger;
+
 import java.lang.reflect.Array;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -13,6 +15,8 @@ import java.util.Set;
  * Форматирование объектов и коллекций в текстовые таблицы.
  */
 public final class TableFormatter {
+
+    private static final Logger log = Logger.getLogger(TableFormatter.class);
 
     private TableFormatter() {
     }
@@ -183,6 +187,7 @@ public final class TableFormatter {
             try {
                 text = JsonConverter.objectToJson(value);
             } catch (RuntimeException ex) {
+                log.debug("toCell[1]: cannot format value as JSON, using string value", ex);
                 text = String.valueOf(value);
             }
         } else if (value instanceof Enum) {

@@ -50,7 +50,7 @@ public class XmlConfigReader implements IEnvironmentConfigReader {
                     + ", settings=" + config.getSettings().size());
             return config;
         } catch (SAXException | IOException ex) {
-            log.error("XmlConfigReader[3]: error reading " + path + ": " + ex.getMessage());
+            log.error("XmlConfigReader[3]: error reading " + path + ": " + ex.getMessage(), ex);
             throw new ConfigException("Cannot read XML config: " + path, ex);
         }
     }
@@ -67,7 +67,7 @@ public class XmlConfigReader implements IEnvironmentConfigReader {
             factory.setExpandEntityReferences(false);
             return factory.newDocumentBuilder();
         } catch (ParserConfigurationException ex) {
-            log.error("XmlConfigReader[4]: cannot create DocumentBuilder: " + ex.getMessage());
+            log.error("XmlConfigReader[4]: cannot create DocumentBuilder: " + ex.getMessage(), ex);
             throw new ConfigException("Cannot create XML parser", ex);
         }
     }
@@ -94,7 +94,7 @@ public class XmlConfigReader implements IEnvironmentConfigReader {
             try {
                 months.put(Integer.valueOf(rawNumber), element.getTextContent().trim());
             } catch (NumberFormatException ex) {
-                log.error("XmlConfigReader[6]: invalid month number: " + rawNumber);
+                log.error("XmlConfigReader[6]: invalid month number: " + rawNumber, ex);
                 throw new ConfigException("Invalid month number in XML: " + rawNumber, ex);
             }
         }

@@ -210,7 +210,7 @@ public class EthereumRpcClient implements IEthereumRpcClient {
         try {
             body = MAPPER.writeValueAsString(payload);
         } catch (JsonProcessingException ex) {
-            log.error("request[1]: error - cannot build request for " + method + ": " + ex.getMessage());
+            log.error("request[1]: error - cannot build request for " + method + ": " + ex.getMessage(), ex);
             throw new RpcException("Cannot build Ethereum RPC request: " + method, ex);
         }
 
@@ -224,11 +224,11 @@ public class EthereumRpcClient implements IEthereumRpcClient {
         try {
             response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         } catch (IOException ex) {
-            log.error("request[2]: error - " + method + " failed: " + ex.getMessage());
+            log.error("request[2]: error - " + method + " failed: " + ex.getMessage(), ex);
             throw new RpcException("Ethereum RPC call failed: " + method, ex);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            log.error("request[3]: error - " + method + " was interrupted.");
+            log.error("request[3]: error - " + method + " was interrupted.", ex);
             throw new RpcException("Ethereum RPC call was interrupted: " + method, ex);
         }
 
@@ -244,7 +244,7 @@ public class EthereumRpcClient implements IEthereumRpcClient {
         try {
             root = MAPPER.readTree(response.body());
         } catch (JsonProcessingException ex) {
-            log.error("request[5]: error - invalid JSON from " + method + ": " + ex.getMessage());
+            log.error("request[5]: error - invalid JSON from " + method + ": " + ex.getMessage(), ex);
             throw new RpcException("Invalid JSON from Ethereum RPC: " + method, ex);
         }
         if (root == null || !root.isObject()) {
@@ -285,6 +285,7 @@ public class EthereumRpcClient implements IEthereumRpcClient {
             int code = error.path("code").asInt();
             return ": " + message + " (code " + code + ")";
         } catch (JsonProcessingException ex) {
+            log.debug("httpErrorDetails[1]: cannot parse error response", ex);
             return "";
         }
     }

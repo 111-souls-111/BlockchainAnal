@@ -212,7 +212,7 @@ public class IndexerService implements AutoCloseable {
         try {
             currentLast = stateStore.lastProcessedBlock(-1L);
         } catch (RuntimeException ex) {
-            log.error("sync[3]: error - cannot read indexer state: " + ex.getMessage());
+            log.error("sync[3]: error - cannot read indexer state: " + ex.getMessage(), ex);
             return IndexingResult.failure(fromBlock, toBlock, -1L,
                     "Cannot read indexer state: " + ex.getMessage());
         }
@@ -223,7 +223,7 @@ public class IndexerService implements AutoCloseable {
         try {
             verifyChainId();
         } catch (RuntimeException ex) {
-            log.error("sync[5]: error - " + ex.getMessage());
+            log.error("sync[5]: error - " + ex.getMessage(), ex);
             return IndexingResult.failure(fromBlock, toBlock, currentLast, ex.getMessage());
         }
         SyncAccumulator accumulator = new SyncAccumulator(currentLast);
@@ -277,12 +277,12 @@ public class IndexerService implements AutoCloseable {
             return processRange(start, batchEnd, accumulator, chainHead);
         } catch (RuntimeException ex) {
             if (isStopRequested()) {
-                log.info("syncFromLast[3]: stopped: " + ex.getMessage());
+                log.info("syncFromLast[3]: stopped: " + ex.getMessage(), ex);
                 long from = accumulator.lastProcessedBlock >= 0
                         ? accumulator.lastProcessedBlock + 1 : config.getStartBlock();
                 return result(false, from, -1L, accumulator, "Indexing stopped");
             }
-            log.error("syncFromLast[4]: error - " + ex.getMessage());
+            log.error("syncFromLast[4]: error - " + ex.getMessage(), ex);
             markError(accumulator.lastProcessedBlock);
             long from = accumulator.lastProcessedBlock >= 0
                     ? accumulator.lastProcessedBlock + 1 : config.getStartBlock();
@@ -330,6 +330,7 @@ public class IndexerService implements AutoCloseable {
                 thread.join(5000L);
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
+                log.debug("stop[4]: waiting for indexer thread was interrupted", ex);
             }
             if (thread.isAlive()) {
                 log.warn("stop[2]: indexer thread did not finish within timeout.");
@@ -381,6 +382,7 @@ public class IndexerService implements AutoCloseable {
                     Thread.sleep(Math.max(1L, config.getPollIntervalMillis()));
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
+                    log.debug("runLoop[2]: indexer sleep was interrupted", ex);
                     break;
                 }
             }
@@ -456,10 +458,10 @@ public class IndexerService implements AutoCloseable {
                 next = current + 1;
             } catch (RuntimeException ex) {
                 if (isStopRequested()) {
-                    log.info("processRange[3]: interrupted at block " + current);
+                    log.info("processRange[3]: interrupted at block " + current, ex);
                     return result(false, fromBlock, toBlock, accumulator, "Indexing stopped");
                 }
-                log.error("processRange[4]: error at block " + current + ": " + ex.getMessage());
+                log.error("processRange[4]: error at block " + current + ": " + ex.getMessage(), ex);
                 markError(accumulator.lastProcessedBlock);
                 return result(false, fromBlock, toBlock, accumulator,
                         "Indexing failed at block " + current + ": " + ex.getMessage());
@@ -864,11 +866,12 @@ public class IndexerService implements AutoCloseable {
                 }
                 long pause = baseDelay * (1L << Math.min(attempt - 1, 10));
                 log.warn("withRetry[1]: " + action + " attempt " + attempt + "/" + maxAttempts
-                        + " failed: " + ex.getMessage() + ", retry in " + pause + " ms");
+                        + " failed: " + ex.getMessage() + ", retry in " + pause + " ms", ex);
                 try {
                     Thread.sleep(pause);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
+                    log.debug("withRetry[2]: retry sleep was interrupted", interrupted);
                     throw new RpcException(action + " was interrupted", interrupted);
                 }
             }
@@ -902,7 +905,7 @@ public class IndexerService implements AutoCloseable {
         try {
             stateStore.save(lastProcessedBlock, IndexerState.ERROR);
         } catch (RuntimeException ex) {
-            log.error("markError[1]: cannot save error state: " + ex.getMessage());
+            log.error("markError[1]: cannot save error state: " + ex.getMessage(), ex);
         }
     }
 
@@ -935,7 +938,7 @@ public class IndexerService implements AutoCloseable {
         try {
             closeable.close();
         } catch (Exception ex) {
-            log.error("closeQuietly[1]: error - " + ex.getMessage());
+            log.error("closeQuietly[1]: error - " + ex.getMessage(), ex);
         }
     }
 

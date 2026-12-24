@@ -97,7 +97,7 @@ public class MongoHistoryRepository implements IHistoryRepository {
             log.debug("MongoHistoryRepository[7]: saved history content with id=" + content.getId());
             return content;
         } catch (MongoException ex) {
-            log.error("MongoHistoryRepository[8]: error - cannot save history: " + ex.getMessage());
+            log.error("MongoHistoryRepository[8]: error - cannot save history: " + ex.getMessage(), ex);
             throw new HistoryException("Cannot save history content", ex);
         }
     }
@@ -123,7 +123,7 @@ public class MongoHistoryRepository implements IHistoryRepository {
             }
             return Optional.of(toEntity(document));
         } catch (MongoException ex) {
-            log.error("MongoHistoryRepository[12]: error - cannot find history: " + ex.getMessage());
+            log.error("MongoHistoryRepository[12]: error - cannot find history: " + ex.getMessage(), ex);
             throw new HistoryException("Cannot find history content by id: " + id, ex);
         }
     }
@@ -190,7 +190,7 @@ public class MongoHistoryRepository implements IHistoryRepository {
             log.debug("MongoHistoryRepository[18]: found records = " + result.size());
             return result;
         } catch (MongoException ex) {
-            log.error("MongoHistoryRepository[19]: error - cannot find all history: " + ex.getMessage());
+            log.error("MongoHistoryRepository[19]: error - cannot find all history: " + ex.getMessage(), ex);
             throw new HistoryException("Cannot find all history content", ex);
         }
     }
@@ -213,7 +213,7 @@ public class MongoHistoryRepository implements IHistoryRepository {
             log.debug("MongoHistoryRepository[22]: deleted count = " + result.getDeletedCount());
             return result.getDeletedCount() > 0;
         } catch (MongoException ex) {
-            log.error("MongoHistoryRepository[23]: error - cannot delete history: " + ex.getMessage());
+            log.error("MongoHistoryRepository[23]: error - cannot delete history: " + ex.getMessage(), ex);
             throw new HistoryException("Cannot delete history content by id: " + id, ex);
         }
     }
@@ -230,7 +230,7 @@ public class MongoHistoryRepository implements IHistoryRepository {
             log.debug("MongoHistoryRepository[24]: count = " + count);
             return count;
         } catch (MongoException ex) {
-            log.error("MongoHistoryRepository[25]: error - cannot count history: " + ex.getMessage());
+            log.error("MongoHistoryRepository[25]: error - cannot count history: " + ex.getMessage(), ex);
             throw new HistoryException("Cannot count history content", ex);
         }
     }
@@ -245,7 +245,7 @@ public class MongoHistoryRepository implements IHistoryRepository {
                 client.close();
                 log.debug("MongoHistoryRepository[26]: MongoClient closed.");
             } catch (MongoException ex) {
-                log.error("MongoHistoryRepository[27]: error - cannot close MongoClient: " + ex.getMessage());
+                log.error("MongoHistoryRepository[27]: error - cannot close MongoClient: " + ex.getMessage(), ex);
             }
         }
     }
@@ -257,7 +257,7 @@ public class MongoHistoryRepository implements IHistoryRepository {
             log.debug("MongoHistoryRepository[28]: found records = " + result.size());
             return result;
         } catch (MongoException ex) {
-            log.error("MongoHistoryRepository[29]: error - cannot find history: " + ex.getMessage());
+            log.error("MongoHistoryRepository[29]: error - cannot find history: " + ex.getMessage(), ex);
             throw new HistoryException("Cannot find history content", ex);
         }
     }
