@@ -478,6 +478,72 @@ public class IndexerServiceTest extends TestBase {
     }
 
     @Test
+    public void testChainIdMismatchRejected() throws Exception {
+        rpc.putBlock(block(1, "0xb1", "0xgenesis", 1_700_000_000L, "0xtx1"));
+        rpc.putReceipt(receipt("0xtx1", true));
+        rpc.chainId = 5L;
+
+        IndexingResult rangeResult = indexer.sync(1, 1);
+        IndexingResult headResult = indexer.syncFromLast();
+
+        assertFalse(rangeResult.isSuccess());
+        assertTrue(rangeResult.getMessage().contains("chain id mismatch"));
+        assertEquals(0, blockProvider.count());
+        assertFalse(headResult.isSuccess());
+        assertTrue(headResult.getMessage().contains("chain id mismatch"));
+        assertEquals(0, blockProvider.count());
+        assertEquals(IndexerState.ERROR, stateStore.state(IndexerState.SYNCING));
+    }
+
+    @Test
+    public void testMissingCanonicalBlockDoesNotTriggerRollback() throws Exception {
+        rpc.putBlock(block(1, "0xb1", "0xgenesis", 1_700_000_000L, "0xtx1"));
+        rpc.putBlock(block(2, "0xb2", "0xb1", 1_700_000_012L, "0xtx2"));
+        rpc.putReceipt(receipt("0xtx1", true));
+        rpc.putReceipt(receipt("0xtx2", true));
+        assertTrue(indexer.sync(1, 2).isSuccess());
+        rpc.removeBlock(2L);
+
+        IndexingResult result = indexer.syncFromLast();
+
+        assertFalse(result.isSuccess());
+        assertTrue(result.getMessage().contains("Canonical block not found"));
+        assertEquals(2L, blockProvider.count());
+        assertEquals(2L, transactionProvider.count());
+        assertEquals(0L, reorganizationProvider.count());
+        assertEquals(IndexerState.ERROR, stateStore.state(IndexerState.SYNCING));
+    }
+
+    @Test
+    public void testSyncFromLastUsesBatchAndSetsLagState() throws Exception {
+        config.setBatchSize(1);
+        rpc.putBlock(block(1, "0xb1", "0xgenesis", 1_700_000_000L, "0xtx1"));
+        rpc.putBlock(block(2, "0xb2", "0xb1", 1_700_000_012L, "0xtx2"));
+        rpc.putBlock(block(3, "0xb3", "0xb2", 1_700_000_024L, "0xtx3"));
+        rpc.putReceipt(receipt("0xtx1", true));
+        rpc.putReceipt(receipt("0xtx2", true));
+        rpc.putReceipt(receipt("0xtx3", true));
+
+        IndexingResult first = indexer.syncFromLast();
+        assertTrue(first.isSuccess());
+        assertEquals(1L, first.getLastProcessedBlock());
+        assertTrue(first.getMessage().contains("lagging"));
+        assertEquals(IndexerState.LAG, stateStore.state(IndexerState.SYNCING));
+
+        IndexingResult second = indexer.syncFromLast();
+        assertTrue(second.isSuccess());
+        assertEquals(2L, second.getLastProcessedBlock());
+        assertEquals(IndexerState.LAG, stateStore.state(IndexerState.SYNCING));
+
+        IndexingResult third = indexer.syncFromLast();
+        assertTrue(third.isSuccess());
+        assertEquals(3L, third.getLastProcessedBlock());
+        assertTrue(third.getMessage().contains("Sync completed"));
+        assertEquals(IndexerState.SYNCING, stateStore.state(IndexerState.ERROR));
+        assertEquals(3L, blockProvider.count());
+    }
+
+    @Test
     public void testIndexingResultGetters() {
         IndexingResult result = new IndexingResult(false, "oops", 1L, 2L, 3L,
                 4, 5, 6, 7, 8, 9);
@@ -563,6 +629,7 @@ public class IndexerServiceTest extends TestBase {
         private volatile RpcException persistentBlockFailure;
         private volatile RpcException persistentHeadFailure;
         private volatile List<JsonNode> logs = Collections.emptyList();
+        private volatile long chainId = 1L;
 
         private void putBlock(JsonNode block) {
             String hexNumber = block.get("number").asText();
@@ -573,6 +640,10 @@ public class IndexerServiceTest extends TestBase {
 
         private void putReceipt(JsonNode receipt) {
             receipts.put(receipt.get("transactionHash").asText(), receipt);
+        }
+
+        private void removeBlock(long number) {
+            blocks.remove(number);
         }
 
         private void failNextBlockCalls(int count) {
@@ -591,7 +662,7 @@ public class IndexerServiceTest extends TestBase {
 
         @Override
         public long getChainId() {
-            return 1L;
+            return chainId;
         }
 
         @Override
