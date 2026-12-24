@@ -4,8 +4,10 @@ import org.apache.log4j.Logger;
 import ru.sfedu.blockchain.beans.BaseEntity;
 
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -70,7 +72,7 @@ public abstract class AbstractFileDataProvider<T extends BaseEntity> implements 
                 log.debug("initDataSource[2]: created empty data source " + file);
             }
         } catch (IOException ex) {
-            log.error("initDataSource[3]: error - " + ex.getMessage());
+            log.error("initDataSource[3]: error - cannot initialize data source " + file, ex);
             throw new DataProviderException("Cannot initialize data source: " + file, ex);
         }
     }
@@ -89,8 +91,9 @@ public abstract class AbstractFileDataProvider<T extends BaseEntity> implements 
             throw new IllegalArgumentException("Record cannot be null");
         }
 
+        Long originalId = record.getId();
         List<T> records = readAll();
-        if (record.getId() == null) {
+        if (originalId == null) {
             record.setId(nextId(records));
             log.debug("saveRecord[3]: generated id=" + record.getId());
         }
@@ -107,7 +110,12 @@ public abstract class AbstractFileDataProvider<T extends BaseEntity> implements 
             records.add(record);
         }
 
-        writeAll(records);
+        try {
+            writeAll(records);
+        } catch (RuntimeException ex) {
+            record.setId(originalId);
+            throw ex;
+        }
         log.debug("saveRecord[4]: saved. Total records = " + records.size() + ", updated=" + updated);
         return record;
     }
@@ -173,6 +181,58 @@ public abstract class AbstractFileDataProvider<T extends BaseEntity> implements 
     @Override
     public void close() {
         log.debug("close[1]: data source " + file + " is closed.");
+    }
+
+    /**
+     * Создаёт временный файл в каталоге источника данных для атомарной замены содержимого.
+     *
+     * @return путь к созданному временному файлу.
+     * @throws IOException при ошибке создания файла или каталога
+     */
+    protected Path createTempFile() throws IOException {
+        Path absolute = file.toAbsolutePath();
+        Path parent = absolute.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        String prefix = absolute.getFileName() != null ? absolute.getFileName().toString() : "data";
+        if (prefix.length() < 3) {
+            prefix = prefix + "_tmp";
+        }
+        return Files.createTempFile(parent, prefix, ".tmp");
+    }
+
+    /**
+     * Заменяет файл источника данных подготовленным временным файлом.
+     *
+     * @param tempFile временный файл с полностью записанным содержимым
+     * @throws IOException при ошибке перемещения файла
+     */
+    protected void replaceFile(Path tempFile) throws IOException {
+        try {
+            Files.move(tempFile, file, StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException ex) {
+            log.debug("replaceFile[1]: atomic move is not supported, using regular replace", ex);
+            Files.move(tempFile, file, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    /**
+     * Удаляет временный файл, если он остался после ошибки записи.
+     *
+     * @param tempFile временный файл или null
+     */
+    protected void deleteTempFileQuietly(Path tempFile) {
+        if (tempFile == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(tempFile);
+        } catch (IOException ex) {
+            log.warn("deleteTempFileQuietly[1]: error - cannot delete temporary file "
+                    + tempFile, ex);
+        }
     }
 
     /**

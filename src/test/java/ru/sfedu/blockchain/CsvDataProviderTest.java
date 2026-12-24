@@ -6,6 +6,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import ru.sfedu.blockchain.beans.Anomaly;
+import ru.sfedu.blockchain.beans.BaseEntity;
 import ru.sfedu.blockchain.beans.Block;
 import ru.sfedu.blockchain.beans.IndexerStatus;
 import ru.sfedu.blockchain.beans.LogEvent;
@@ -22,12 +23,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class CsvDataProviderTest extends TestBase {
 
@@ -282,10 +285,104 @@ public class CsvDataProviderTest extends TestBase {
     }
 
     @Test
+    public void testBooleanFalseRoundtrip() throws IOException {
+        Path transactionFile = temporaryFolder.newFolder().toPath().resolve("transaction.csv");
+        CsvDataProvider<Transaction> transactionProvider =
+                new CsvDataProvider<>(Transaction.class, transactionFile);
+        transactionProvider.initDataSource();
+        try {
+            Transaction transaction = createTransaction();
+            transaction.setStatus(Boolean.FALSE);
+
+            Transaction saved = transactionProvider.saveRecord(transaction);
+            Transaction found = transactionProvider.getRecordById(saved.getId()).get();
+
+            assertEquals(Boolean.FALSE, found.getStatus());
+        } finally {
+            transactionProvider.close();
+        }
+    }
+
+    @Test
+    public void testInvalidBooleanValuesNegative() throws IOException {
+        for (String invalidValue : List.of("1", "not-a-boolean")) {
+            Path transactionFile = temporaryFolder.newFolder().toPath().resolve("transaction.csv");
+            Files.write(transactionFile, List.of(
+                    "blockNumber,createdDate,fromAddress,id,status,timestamp,toAddress,txHash,value",
+                    ",,,," + invalidValue + ",,,,"));
+            CsvDataProvider<Transaction> transactionProvider =
+                    new CsvDataProvider<>(Transaction.class, transactionFile);
+            try {
+                transactionProvider.findAll();
+                fail("Boolean value must be validated: " + invalidValue);
+            } catch (DataProviderException expected) {
+                assertTrue(expected.getMessage().contains("Boolean"));
+                assertTrue(expected.getCause() instanceof IllegalArgumentException);
+            }
+        }
+    }
+
+    @Test
+    public void testWriteFailurePreservesExistingFileAndRestoresId() throws IOException {
+        Path failingFile = temporaryFolder.newFolder().toPath().resolve("failing.csv");
+        CsvDataProvider<FailingEntity> failingProvider =
+                new CsvDataProvider<>(FailingEntity.class, failingFile);
+        failingProvider.initDataSource();
+        try {
+            FailingEntity first = new FailingEntity();
+            first.setValue("ok");
+            failingProvider.saveRecord(first);
+            String before = Files.readString(failingFile);
+
+            FailingEntity second = new FailingEntity();
+            second.setValue("boom");
+            second.setFailOnRead(true);
+            try {
+                failingProvider.saveRecord(second);
+                fail("Save must fail when getter throws");
+            } catch (DataProviderException expected) {
+                assertNotNull(expected.getCause());
+            }
+
+            assertNull(second.getId());
+            assertEquals(before, Files.readString(failingFile));
+            List<FailingEntity> remaining = failingProvider.findAll();
+            assertEquals(1, remaining.size());
+            assertEquals("ok", remaining.get(0).getValue());
+            try (Stream<Path> files = Files.list(failingFile.getParent())) {
+                assertFalse(files.anyMatch(path -> path.getFileName().toString().endsWith(".tmp")));
+            }
+        } finally {
+            failingProvider.close();
+        }
+    }
+
+    @Test
     public void testMissingFileReturnsEmptyList() throws IOException {
         Files.delete(file);
 
         assertTrue(provider.findAll().isEmpty());
+    }
+
+    public static class FailingEntity extends BaseEntity {
+
+        private String value;
+        private boolean failOnRead;
+
+        public String getValue() {
+            if (failOnRead) {
+                throw new IllegalStateException("Cannot read value");
+            }
+            return value;
+        }
+
+        public void setValue(String value) {
+            this.value = value;
+        }
+
+        public void setFailOnRead(boolean failOnRead) {
+            this.failOnRead = failOnRead;
+        }
     }
 
     @Test(expected = IllegalArgumentException.class)

@@ -6,6 +6,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import ru.sfedu.blockchain.beans.Anomaly;
+import ru.sfedu.blockchain.beans.BaseEntity;
 import ru.sfedu.blockchain.beans.Block;
 import ru.sfedu.blockchain.beans.LogEvent;
 import ru.sfedu.blockchain.beans.enums.AnomalyType;
@@ -18,12 +19,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class XmlDataProviderTest extends TestBase {
 
@@ -198,6 +201,41 @@ public class XmlDataProviderTest extends TestBase {
         assertEquals(1, provider.findAll().size());
     }
 
+    @Test
+    public void testWriteFailurePreservesExistingFileAndRestoresId() throws IOException {
+        Path failingFile = temporaryFolder.newFolder().toPath().resolve("failing.xml");
+        XmlDataProvider<FailingEntity> failingProvider =
+                new XmlDataProvider<>(FailingEntity.class, failingFile);
+        failingProvider.initDataSource();
+        try {
+            FailingEntity first = new FailingEntity();
+            first.setValue("ok");
+            failingProvider.saveRecord(first);
+            String before = Files.readString(failingFile);
+
+            FailingEntity second = new FailingEntity();
+            second.setValue("boom");
+            second.setFailOnRead(true);
+            try {
+                failingProvider.saveRecord(second);
+                fail("Save must fail when getter throws");
+            } catch (DataProviderException expected) {
+                assertNotNull(expected.getCause());
+            }
+
+            assertNull(second.getId());
+            assertEquals(before, Files.readString(failingFile));
+            List<FailingEntity> remaining = failingProvider.findAll();
+            assertEquals(1, remaining.size());
+            assertEquals("ok", remaining.get(0).getValue());
+            try (Stream<Path> files = Files.list(failingFile.getParent())) {
+                assertFalse(files.anyMatch(path -> path.getFileName().toString().endsWith(".tmp")));
+            }
+        } finally {
+            failingProvider.close();
+        }
+    }
+
     @Test(expected = DataProviderException.class)
     public void testMalformedXmlNegative() throws IOException {
         Files.writeString(file, "<ArrayList><item>");
@@ -211,6 +249,27 @@ public class XmlDataProviderTest extends TestBase {
         Files.delete(file);
 
         assertTrue(provider.findAll().isEmpty());
+    }
+
+    public static class FailingEntity extends BaseEntity {
+
+        private String value;
+        private boolean failOnRead;
+
+        public String getValue() {
+            if (failOnRead) {
+                throw new IllegalStateException("Cannot read value");
+            }
+            return value;
+        }
+
+        public void setValue(String value) {
+            this.value = value;
+        }
+
+        public void setFailOnRead(boolean failOnRead) {
+            this.failOnRead = failOnRead;
+        }
     }
 
     @Test(expected = IllegalArgumentException.class)
