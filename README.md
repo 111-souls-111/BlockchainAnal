@@ -38,7 +38,13 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
   (`findBy`, `findOneBy`, `findBetween`, `existsBy`, `count`, `max`) и индексы
   по ключевым колонкам. Длинные данные логов (`logevent.data`) хранятся в `TEXT`,
   старая схема `VARCHAR(2048)` автоматически мигрирует при инициализации.
-  Фабрика — `DatabaseProviderFactory`.
+  Для PostgreSQL `RelationalSchemaManager` идемпотентно добавляет реляционную
+  целостность: 11 именованных FK с `ON DELETE CASCADE`/`RESTRICT`, 5 именованных
+  `UNIQUE CONSTRAINT`, 11 `CHECK`, `NOT NULL` и индексы, а также бэкфилит
+  существующие данные (`address`, `token`, `tokentransfer.tokenId`) перед
+  добавлением ограничений; при дублях/сиротах изменения откатываются с явной
+  ошибкой. Схема и ERD — в [docs/ERD.md](docs/ERD.md) и
+  [docs/uml/erd.png](docs/uml/erd.png). Фабрика — `DatabaseProviderFactory`.
 - **Ethereum JSON-RPC** — клиент `EthereumRpcClient` на `java.net.http.HttpClient`
   и Jackson (без web3j): `eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber`,
   `eth_getBlockByHash`, `eth_getTransactionReceipt`, `eth_getLogs`; маппинг блоков,
@@ -68,9 +74,13 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
   формата `--format table|json`, флагом `--verbose` для DEBUG в консоли.
   Подробности — в [readme.txt](readme.txt); где физически лежат данные CRUD —
   в [docs/DATA_LOCATIONS.md](docs/DATA_LOCATIONS.md).
-- **Тесты** — 518 модульных тестов JUnit 4 (1 пропускается по флагу интеграционного
+- **Тесты** — 530 модульных тестов JUnit 4 (1 пропускается по флагу интеграционного
   теста Ethereum): H2, встроенные PostgreSQL (zonky) и MongoDB
   (`mongo-java-server`), заглушки RPC; Docker для тестов не требуется.
+  В PostgreSQL-тестах дополнительно проверяются FK/UNIQUE/CHECK, каскады,
+  `RESTRICT`, миграция legacy-данных, откат при ошибке и сквозная синхронизация
+  индексатора под ограничениями (`RelationalSchemaPostgresTest`,
+  `IndexerServicePostgresTest`).
 
 ## Технологии
 
@@ -103,7 +113,7 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
     ├── cli/                         разбор аргументов, провайдеров и полей сущностей
     ├── config/                      чтение properties/yml/xml
     ├── dataprovider/                CRUD для CSV и XML, HistoryAwareDataProvider
-    ├── db/                          JDBC-провайдер, запросы, конфигурация и подключения
+    ├── db/                          JDBC-провайдер, запросы, конфигурация, RelationalSchemaManager
     ├── eth/                         JSON-RPC клиент, конфигурация и маппинг Ethereum
     ├── exception/                   MyException
     ├── history/                     репозиторий истории и HistoryRecorder
@@ -121,6 +131,7 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
 `blockchainAnal-1.0-SNAPSHOT.jar` (и исходный `original-*.jar`).
 JavaDoc генерируется в `target/reports/apidocs/index.html`.
 Краткая сводка-шпаргалка по ЛР5–ЛР7 — в [docs/SUMMARY_LR5-LR7.md](docs/SUMMARY_LR5-LR7.md),
+ERD и описание реляционных ограничений/миграции — в [docs/ERD.md](docs/ERD.md),
 карта физического хранения данных и подключения в DBeaver — в
 [docs/DATA_LOCATIONS.md](docs/DATA_LOCATIONS.md), полная пошаговая инструкция
 запуска — в [docs/LAUNCH.md](docs/LAUNCH.md).
@@ -187,6 +198,33 @@ JavaDoc генерируется в `target/reports/apidocs/index.html`.
 
 PostgreSQL доступен на `localhost:5432` (БД, пользователь и пароль — `blockchain`),
 MongoDB — на `localhost:27017`.
+
+## Реляционная схема PostgreSQL и ERD
+
+![ERD](docs/uml/erd.png)
+
+- 9 таблиц: `block`, `transaction`, `address`, `token`, `tokentransfer`,
+  `logevent`, `anomaly`, `reorganization`, `indexerstatus`;
+- 11 FK: `transaction → block/address`, `logevent → transaction/address`,
+  `token → address`, `tokentransfer → transaction/token/address`; удаление блока
+  каскадно удаляет транзакции/логи/переводы, используемые `address`/`token`
+  защищены `ON DELETE RESTRICT`;
+- 5 именованных `UNIQUE`: `uq_block_block_number`, `uq_block_block_hash`,
+  `uq_transaction_tx_hash`, `uq_address_address`, `uq_token_contract_address`;
+- 11 `CHECK`: неотрицательные номера блоков/значения/суммы/decimals,
+  допустимые enum-значения `anomaly`/`indexerstatus`, `lastProcessedBlock >= -1`;
+- миграция `RelationalSchemaManager` выполняется в транзакции идемпотентно:
+  сначала бэкфил `address`/`token`/`tokentransfer.tokenId`, затем ограничения;
+  дубли и сиротские ссылки приводят к `DataProviderException` с откатом;
+- полная миграция существующей БД выполняется при инициализации всех таблиц
+  (`--provider service ...`, в частности `service status`) или по мере
+  инициализации таблиц через `db`-провайдер. Перед миграцией рабочей БД:
+  `docker exec blockchain-postgres pg_dump -U blockchain -d blockchain -Fc > /tmp/backups/blockchain-before-fk.dump`.
+
+Подробное описание ограничений, ERD в Mermaid и SQL для проверки —
+в [docs/ERD.md](docs/ERD.md); PNG-диаграмма — `docs/uml/erd.png`.
+H2 используется как упрощённый SQL-режим для демонстрации без Docker:
+`RelationalSchemaManager` применяет FK/UNIQUE/CHECK только к PostgreSQL.
 
 ## CLI
 

@@ -3,7 +3,7 @@
 ## 0. Общее перед защитой
 
 - Основная ветка — `develop`; все исправления ЛР5–ЛР7 уже влиты через `--no-ff`.
-- Полный прогон: `mvn clean test` — **518 тестов, 0 падений, 1 пропуск**
+- Полный прогон: `mvn clean test` — **530 тестов, 0 падений, 1 пропуск**
   (`EthereumRpcIntegrationTest` включается флагом `-Dblockchain.eth.it=true`).
 - JavaDoc: `mvn javadoc:javadoc` → `target/reports/apidocs/index.html`.
 - Исполняемый JAR: `mvn clean package` → `target/blockchainAnal-1.0-SNAPSHOT.jar`.
@@ -199,6 +199,7 @@ unit-тесты.
 | Файл | Назначение |
 |---|---|
 | `db/JdbcDataProvider.java` | универсальный JDBC-провайдер: DDL, CRUD, запросы, миграции |
+| `db/RelationalSchemaManager.java` | идемпотентная миграция PostgreSQL: бэкфил, FK, UNIQUE, CHECK, индексы |
 | `db/IQueryProvider.java` | расширенный интерфейс запросов |
 | `db/DatabaseConfig.java` | загрузка и валидация настроек БД |
 | `db/DbPlatform.java` | платформы `POSTGRES` и `H2`, драйверы, URL-префиксы |
@@ -257,6 +258,30 @@ unit-тесты.
      с `VARCHAR(2048)` автоматически мигрирует в `TEXT`;
    - строковые колонки читаются через `ResultSet.getString`, поэтому корректно
      работают и `TEXT`, и `CLOB` (H2), и `VARCHAR` (PostgreSQL).
+8. **Реляционная схема PostgreSQL «как в реальном проекте»**
+   (`RelationalSchemaManager`, ERD — [ERD.md](ERD.md), `docs/uml/erd.png`):
+   - 11 именованных FK: `transaction → block/address`,
+     `logevent → transaction/address`, `token → address`,
+     `tokentransfer → transaction/token/address`; для `block → transaction →
+     logevent/tokentransfer` — `ON DELETE CASCADE`, для `address`/`token` —
+     `ON DELETE RESTRICT`;
+   - 5 именованных `UNIQUE CONSTRAINT` (`uq_block_block_number`,
+     `uq_block_block_hash`, `uq_transaction_tx_hash`, `uq_address_address`,
+     `uq_token_contract_address`) и 11 `CHECK` (неотрицательные значения,
+     допустимые enum `anomaly`/`indexerstatus`, `lastProcessedBlock >= -1`);
+   - `initDataSource()` в PostgreSQL оборачивает DDL, миграции типов, бэкфил
+     и добавление ограничений в одну транзакцию с `commit`/`rollback` и
+     восстановлением `autoCommit`;
+   - миграция существующих данных идемпотентна: заполняет `address` из
+     `transaction`/`logevent`/`tokentransfer`/`token`, создаёт `token` по
+     `tokentransfer.contractAddress`, синхронизирует `tokentransfer.tokenId`
+     с `token.id`; дубли ключей и сиротские ссылки завершают миграцию явной
+     ошибкой `DataProviderException` с откатом;
+   - `IndexerService` обновлён под FK: `ensureAddress` и `saveOrUpdateBlock` до
+     транзакций/логов/переводов, при реорге сначала удаляются зависимые
+     `logevent`/`tokentransfer`, затем `transaction`/`block`;
+   - H2 не покрывается реляционными ограничениями (`RelationalSchemaManager`
+     проверяет платформу), H2-тесты остаются зелёными.
 
 ### Что показывать преподавателю
 - Тесты:
@@ -265,7 +290,15 @@ unit-тесты.
   - `JdbcQueryProviderH2Test` (23) — все методы запросов, null, диапазоны,
     enum, индексы, негативные проверки колонок и SQL-инъекций;
   - `JdbcDataProviderPostgresTest` (18) — CRUD и запросы на встроенном
-    PostgreSQL (zonky), `logevent.data TEXT` и миграция, большие `BigDecimal`;
+    PostgreSQL (zonky) с учётом FK, `logevent.data TEXT` и миграция, большие
+    `BigDecimal`;
+  - `RelationalSchemaPostgresTest` (10) — наличие/правила FK, именованных
+    UNIQUE и CHECK, каскадное удаление `block → transaction →
+    logevent/tokentransfer`, `RESTRICT` для используемых `address`/`token`,
+    бэкфил legacy-данных, откат при дублях/сиротах, повторная идемпотентная
+    инициализация;
+  - `IndexerServicePostgresTest` (2) — сквозной `sync`/`syncFromLast` и
+    реорганизация с очисткой зависимых строк под FK на встроенном PostgreSQL;
   - `DatabaseConfigTest` (18) — properties/yml/xml, JVM-переопределения,
     неверная платформа/URL;
   - `DatabaseProviderFactoryTest` (8) — фабрика, H2, ошибки конфигурации;
@@ -276,7 +309,7 @@ unit-тесты.
     очистку при реорге.
 - Прогон:
   ```bash
-  mvn -q -Dtest=JdbcDataProviderH2Test,JdbcQueryProviderH2Test,JdbcDataProviderPostgresTest,DatabaseConfigTest,DatabaseProviderFactoryTest,IndexerServiceTest test
+  mvn -q -Dtest=JdbcDataProviderH2Test,JdbcQueryProviderH2Test,JdbcDataProviderPostgresTest,RelationalSchemaPostgresTest,IndexerServicePostgresTest,DatabaseConfigTest,DatabaseProviderFactoryTest,IndexerServiceTest test
   ```
 - Демо на H2 через CLI:
   ```bash
@@ -288,13 +321,23 @@ unit-тесты.
 - Демо на PostgreSQL через Docker Compose:
   ```bash
   docker compose up -d postgres
+  java -jar target/blockchainAnal-1.0-SNAPSHOT.jar --provider service --command status
   java -jar target/blockchainAnal-1.0-SNAPSHOT.jar --provider db --command list --entity Block --format json
   docker compose exec postgres psql -U blockchain -d blockchain -c "\d logevent"
   # в выводе колонка data имеет тип text
+  docker compose exec postgres psql -U blockchain -d blockchain -c "\d tokentransfer"
+  # видны 5 FOREIGN KEY, CHECK amount >= 0, NOT NULL и индексы
+  docker compose exec postgres psql -U blockchain -d blockchain -P pager=off \
+    -c "SELECT conname, contype FROM pg_constraint
+          WHERE connamespace='public'::regnamespace ORDER BY contype, conname;"
+  # 11 FK (f), 5 UNIQUE (u), 11 CHECK (c)
   ```
-  Если в существующей БД осталась старая таблица `logevent` с `varchar(2048)`,
-  первый же запуск `db`-команды или `service sync` вызовет `initDataSource()`
-  и выполнит миграцию `data -> text`. После этого синхронизацию можно продолжить:
+  ERD и полное описание ограничений/миграции — `docs/ERD.md`,
+  `docs/uml/erd.png`. Если в существующей БД осталась старая таблица `logevent`
+  с `varchar(2048)`, первый же запуск `db`-команды или `service sync` вызовет
+  `initDataSource()` и выполнит миграцию `data -> text`, а также идемпотентно
+  добавит FK/UNIQUE/CHECK и заполнит недостающие `address`/`token`/`tokenId`.
+  После этого синхронизацию можно продолжить:
   ```bash
   java -jar target/blockchainAnal-1.0-SNAPSHOT.jar --provider service --command sync --from 19000003 --to 19000003
   ```
@@ -326,6 +369,19 @@ unit-тесты.
 - **Как закрываются соединения?** `DatabaseProviderFactory` создаёт соединение
   и передаёт владение провайдеру; `close()` закрывает его; если соединение
   передано извне (`ownsConnection=false`), оно остаётся открытым (есть тест).
+- **Как устроена реляционная целостность?** `RelationalSchemaManager` после
+  `CREATE TABLE` и миграций типов идемпотентно добавляет `NOT NULL`, именованные
+  `UNIQUE`, `CHECK`, индексы и 11 FK с `ON DELETE CASCADE`/`RESTRICT`. Перед
+  ограничениями в той же транзакции выполняется бэкфил `address`, `token` и
+  `tokentransfer.tokenId`; дубли и сиротские ссылки дают явную ошибку и откат.
+  Все ограничения и ERD — в `docs/ERD.md` и `docs/uml/erd.png`.
+- **Почему `anomaly.entityId` без FK?** Это полиморфная ссылка на `BLOCK`,
+  `TRANSACTION` или `ADDRESS`; `reorganization` — журнал, а `indexerstatus`
+  может хранить `-1` до первой синхронизации.
+- **Что с H2?** H2 оставлен как упрощённый SQL-режим для демонстрации без
+  Docker; `RelationalSchemaManager.isPostgres` пропускает FK/UNIQUE/CHECK для
+  H2, поэтому старые H2-тесты зелёные, а полноценная реляционная схема
+  проверяется на встроенном PostgreSQL в тестах и на рабочем контейнере.
 
 ---
 
@@ -344,7 +400,10 @@ unit-тесты.
    пустое имя, недопустимый путь, нечитаемый файл».
 3. **ЛР7:** «Универсальный `JdbcDataProvider` строит SQL по свойствам бина,
    поддерживает PostgreSQL и H2, переключение через конфиг/JVM-свойства,
-   CRUD и запросы `IQueryProvider`, индексы и миграции; отдельно исправлена
-   проблема длинных логов: `logevent.data` теперь `TEXT` с автоматической
-   миграцией `VARCHAR(2048) -> TEXT`; проверено на H2, встроенном PostgreSQL
-   и сквозным тестом индексатора».
+   CRUD и запросы `IQueryProvider`, индексы и миграции; для PostgreSQL
+   `RelationalSchemaManager` идемпотентно добавил 11 FK, 5 именованных UNIQUE,
+   11 CHECK и бэкфил legacy-данных в транзакции с откатом при ошибках; отдельно
+   исправлена проблема длинных логов: `logevent.data` теперь `TEXT` с
+   автоматической миграцией `VARCHAR(2048) -> TEXT`; проверено на H2,
+   встроенном PostgreSQL и сквозными тестами индексатора под FK; ERD —
+   `docs/uml/erd.png` и `docs/ERD.md`».
