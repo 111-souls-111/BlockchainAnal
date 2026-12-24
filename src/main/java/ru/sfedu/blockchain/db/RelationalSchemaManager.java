@@ -72,7 +72,7 @@ final class RelationalSchemaManager {
             }
             log.debug("apply[4]: relational schema ready for table " + tableName);
         } catch (SQLException ex) {
-            log.error("apply[5]: error - " + ex.getMessage());
+            log.error("apply[5]: error - " + ex.getMessage(), ex);
             throw new DataProviderException("Cannot migrate relational schema for "
                     + entityClass.getSimpleName() + ": " + ex.getMessage(), ex);
         }

@@ -72,7 +72,7 @@ public final class JsonConverter {
             log.debug("objectToMap[3]: converted. Fields count = " + map.size());
             return map;
         } catch (IllegalArgumentException ex) {
-            log.error("objectToMap[4]: error - " + ex.getMessage());
+            log.error("objectToMap[4]: error - " + ex.getMessage(), ex);
             throw new JsonConversionException("Cannot convert object to map", ex);
         }
     }
@@ -95,7 +95,7 @@ public final class JsonConverter {
             log.debug("objectToJson[3]: converted. JSON length = " + json.length());
             return json;
         } catch (Exception ex) {
-            log.error("objectToJson[4]: error - " + ex.getMessage());
+            log.error("objectToJson[4]: error - " + ex.getMessage(), ex);
             throw new JsonConversionException("Cannot convert object to JSON", ex);
         }
     }
@@ -122,7 +122,7 @@ public final class JsonConverter {
             log.debug("jsonToObject[4]: converted: " + object);
             return object;
         } catch (Exception ex) {
-            log.error("jsonToObject[5]: error - " + ex.getMessage());
+            log.error("jsonToObject[5]: error - " + ex.getMessage(), ex);
             throw new JsonConversionException("Cannot convert JSON to " + type.getSimpleName(), ex);
         }
     }
@@ -152,7 +152,7 @@ public final class JsonConverter {
             log.debug("jsonArrayToObjectList[4]: converted. Objects count = " + objects.size());
             return objects;
         } catch (Exception ex) {
-            log.error("jsonArrayToObjectList[5]: error - " + ex.getMessage());
+            log.error("jsonArrayToObjectList[5]: error - " + ex.getMessage(), ex);
             throw new JsonConversionException("Cannot convert map list to " + type.getSimpleName(), ex);
         }
     }
@@ -182,7 +182,7 @@ public final class JsonConverter {
             log.debug("jsonArrayToObjectList[9]: converted. Objects count = " + objects.size());
             return objects;
         } catch (Exception ex) {
-            log.error("jsonArrayToObjectList[10]: error - " + ex.getMessage());
+            log.error("jsonArrayToObjectList[10]: error - " + ex.getMessage(), ex);
             throw new JsonConversionException("Cannot convert JSON array to " + type.getSimpleName(), ex);
         }
     }

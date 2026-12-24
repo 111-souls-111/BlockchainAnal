@@ -40,7 +40,7 @@ public class FileService {
             }
             log.debug("uploadFile[2]: file read. Path=" + path + ", lines=" + content.size());
         } catch (IOException ex) {
-            log.error("uploadFile[3]: error reading file " + fileName + ": " + ex.getMessage());
+            log.error("uploadFile[3]: error reading file " + fileName + ": " + ex.getMessage(), ex);
             throw new MyException("Cannot read file: " + fileName, ex);
         } finally {
             closeQuietly(reader, fileName);
@@ -83,7 +83,7 @@ public class FileService {
         try {
             path = Paths.get(fileName);
         } catch (InvalidPathException ex) {
-            log.error("resolvePath[3]: error - invalid path: " + fileName);
+            log.error("resolvePath[3]: error - invalid path: " + fileName, ex);
             throw new MyException("Invalid file path: " + fileName, ex);
         }
 
@@ -110,7 +110,7 @@ public class FileService {
         try {
             reader.close();
         } catch (IOException ex) {
-            log.error("closeQuietly[1]: error closing file " + fileName + ": " + ex.getMessage());
+            log.error("closeQuietly[1]: error closing file " + fileName + ": " + ex.getMessage(), ex);
         }
     }
 }

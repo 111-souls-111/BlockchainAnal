@@ -197,7 +197,7 @@ public class BlockchainService implements IBlockchainService {
             log.info("sync[4]: " + result);
             return OperationResult.success(result, result.getMessage());
         } catch (RuntimeException ex) {
-            log.error("sync[5]: error - " + ex.getMessage());
+            log.error("sync[5]: error - " + ex.getMessage(), ex);
             return OperationResult.error("Cannot sync blocks: " + ex.getMessage());
         }
     }
@@ -220,7 +220,7 @@ public class BlockchainService implements IBlockchainService {
             log.info("syncFromLast[3]: " + result);
             return OperationResult.success(result, result.getMessage());
         } catch (RuntimeException ex) {
-            log.error("syncFromLast[4]: error - " + ex.getMessage());
+            log.error("syncFromLast[4]: error - " + ex.getMessage(), ex);
             return OperationResult.error("Cannot sync from last block: " + ex.getMessage());
         }
     }
@@ -239,7 +239,7 @@ public class BlockchainService implements IBlockchainService {
             log.info("startIndexing[2]: " + message);
             return OperationResult.success(started, message);
         } catch (RuntimeException ex) {
-            log.error("startIndexing[3]: error - " + ex.getMessage());
+            log.error("startIndexing[3]: error - " + ex.getMessage(), ex);
             return OperationResult.error("Cannot start indexing: " + ex.getMessage());
         }
     }
@@ -259,7 +259,7 @@ public class BlockchainService implements IBlockchainService {
             log.info("stopIndexing[2]: " + message);
             return OperationResult.success(wasRunning, message);
         } catch (RuntimeException ex) {
-            log.error("stopIndexing[3]: error - " + ex.getMessage());
+            log.error("stopIndexing[3]: error - " + ex.getMessage(), ex);
             return OperationResult.error("Cannot stop indexing: " + ex.getMessage());
         }
     }
@@ -280,7 +280,7 @@ public class BlockchainService implements IBlockchainService {
             }
             return OperationResult.success(status.get(), "Indexer status found");
         } catch (RuntimeException ex) {
-            log.error("getIndexerStatus[3]: error - " + ex.getMessage());
+            log.error("getIndexerStatus[3]: error - " + ex.getMessage(), ex);
             return OperationResult.error("Cannot read indexer status: " + ex.getMessage());
         }
     }
@@ -331,7 +331,7 @@ public class BlockchainService implements IBlockchainService {
             log.info("getIndexerSpeed[3]: " + speed);
             return OperationResult.success(speed, "Indexer speed calculated");
         } catch (RuntimeException ex) {
-            log.error("getIndexerSpeed[4]: error - " + ex.getMessage());
+            log.error("getIndexerSpeed[4]: error - " + ex.getMessage(), ex);
             return OperationResult.error("Cannot calculate indexer speed: " + ex.getMessage());
         }
     }
@@ -357,7 +357,7 @@ public class BlockchainService implements IBlockchainService {
             }
             return OperationResult.success(block.get(), "Block found");
         } catch (RuntimeException ex) {
-            log.error("getBlock[4]: error - " + ex.getMessage());
+            log.error("getBlock[4]: error - " + ex.getMessage(), ex);
             return OperationResult.error("Cannot load block " + blockNumber + ": " + ex.getMessage());
         }
     }
@@ -380,7 +380,7 @@ public class BlockchainService implements IBlockchainService {
             }
             return OperationResult.success(block.get(), "Block found");
         } catch (RuntimeException ex) {
-            log.error("findBlockByHash[3]: error - " + ex.getMessage());
+            log.error("findBlockByHash[3]: error - " + ex.getMessage(), ex);
             return OperationResult.error(ex.getMessage());
         }
     }
@@ -404,7 +404,7 @@ public class BlockchainService implements IBlockchainService {
             }
             return OperationResult.success(transaction.get(), "Transaction found");
         } catch (RuntimeException ex) {
-            log.error("getTransaction[3]: error - " + ex.getMessage());
+            log.error("getTransaction[3]: error - " + ex.getMessage(), ex);
             return OperationResult.error(ex.getMessage());
         }
     }
@@ -438,7 +438,7 @@ public class BlockchainService implements IBlockchainService {
             log.info("getTransactionsByAddress[2]: found=" + result.size());
             return OperationResult.success(result, "Transactions loaded");
         } catch (RuntimeException ex) {
-            log.error("getTransactionsByAddress[3]: error - " + ex.getMessage());
+            log.error("getTransactionsByAddress[3]: error - " + ex.getMessage(), ex);
             return OperationResult.error(ex.getMessage());
         }
     }
@@ -513,7 +513,7 @@ public class BlockchainService implements IBlockchainService {
             log.info("getAddressSummary[3]: " + summary);
             return OperationResult.success(summary, "Address summary calculated");
         } catch (RuntimeException ex) {
-            log.error("getAddressSummary[4]: error - " + ex.getMessage());
+            log.error("getAddressSummary[4]: error - " + ex.getMessage(), ex);
             return OperationResult.error(ex.getMessage());
         }
     }
@@ -601,7 +601,7 @@ public class BlockchainService implements IBlockchainService {
             log.info("getTopAddresses[3]: returned=" + summaries.size());
             return OperationResult.success(summaries, "Top addresses loaded");
         } catch (RuntimeException ex) {
-            log.error("getTopAddresses[4]: error - " + ex.getMessage());
+            log.error("getTopAddresses[4]: error - " + ex.getMessage(), ex);
             return OperationResult.error(ex.getMessage());
         }
     }
@@ -618,7 +618,7 @@ public class BlockchainService implements IBlockchainService {
             List<Token> tokens = tokenProvider.findAll();
             return OperationResult.success(tokens, "Tokens loaded");
         } catch (RuntimeException ex) {
-            log.error("getTokens[2]: error - " + ex.getMessage());
+            log.error("getTokens[2]: error - " + ex.getMessage(), ex);
             return OperationResult.error("Cannot load tokens: " + ex.getMessage());
         }
     }
@@ -638,7 +638,7 @@ public class BlockchainService implements IBlockchainService {
             log.info("getTokenTransfers[2]: found=" + result.size());
             return OperationResult.success(result, "Token transfers loaded");
         } catch (RuntimeException ex) {
-            log.error("getTokenTransfers[3]: error - " + ex.getMessage());
+            log.error("getTokenTransfers[3]: error - " + ex.getMessage(), ex);
             return OperationResult.error(ex.getMessage());
         }
     }
@@ -657,7 +657,7 @@ public class BlockchainService implements IBlockchainService {
             List<LogEvent> logs = logProvider.findBy("contractAddress", normalized);
             return OperationResult.success(logs, "Logs loaded");
         } catch (RuntimeException ex) {
-            log.error("getLogsByContract[2]: error - " + ex.getMessage());
+            log.error("getLogsByContract[2]: error - " + ex.getMessage(), ex);
             return OperationResult.error(ex.getMessage());
         }
     }
@@ -674,7 +674,7 @@ public class BlockchainService implements IBlockchainService {
             List<Anomaly> anomalies = anomalyProvider.findAll();
             return OperationResult.success(anomalies, "Anomalies loaded");
         } catch (RuntimeException ex) {
-            log.error("getAnomalies[2]: error - " + ex.getMessage());
+            log.error("getAnomalies[2]: error - " + ex.getMessage(), ex);
             return OperationResult.error("Cannot load anomalies: " + ex.getMessage());
         }
     }
@@ -696,7 +696,7 @@ public class BlockchainService implements IBlockchainService {
             log.info("detectAnomalies[3]: " + result.getMessage());
             return result;
         } catch (RuntimeException ex) {
-            log.error("detectAnomalies[4]: error - " + ex.getMessage());
+            log.error("detectAnomalies[4]: error - " + ex.getMessage(), ex);
             return OperationResult.error("Cannot detect anomalies: " + ex.getMessage());
         }
     }
@@ -712,7 +712,7 @@ public class BlockchainService implements IBlockchainService {
                         + detection.getMessage());
             }
         } catch (RuntimeException ex) {
-            log.warn("detectAnomaliesAfterSync[3]: detection failed after sync: " + ex.getMessage());
+            log.warn("detectAnomaliesAfterSync[3]: detection failed after sync: " + ex.getMessage(), ex);
         }
     }
 
@@ -728,7 +728,7 @@ public class BlockchainService implements IBlockchainService {
             List<Reorganization> reorganizations = reorganizationProvider.findAll();
             return OperationResult.success(reorganizations, "Reorganizations loaded");
         } catch (RuntimeException ex) {
-            log.error("getReorganizations[2]: error - " + ex.getMessage());
+            log.error("getReorganizations[2]: error - " + ex.getMessage(), ex);
             return OperationResult.error("Cannot load reorganizations: " + ex.getMessage());
         }
     }
@@ -742,7 +742,7 @@ public class BlockchainService implements IBlockchainService {
         try {
             indexer.close();
         } catch (RuntimeException ex) {
-            log.error("close[2]: error closing indexer: " + ex.getMessage());
+            log.error("close[2]: error closing indexer: " + ex.getMessage(), ex);
         }
         closeQuietly(blockProvider);
         closeQuietly(transactionProvider);
@@ -860,7 +860,7 @@ public class BlockchainService implements IBlockchainService {
         try {
             closeable.close();
         } catch (Exception ex) {
-            log.error("closeQuietly[1]: error - " + ex.getMessage());
+            log.error("closeQuietly[1]: error - " + ex.getMessage(), ex);
         }
     }
 

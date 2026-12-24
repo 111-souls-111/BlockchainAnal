@@ -227,7 +227,7 @@ public class EthereumConfig {
         try {
             return Long.parseLong(value);
         } catch (NumberFormatException ex) {
-            log.error("number[1]: error - " + property + " is not a number: " + value);
+            log.error("number[1]: error - " + property + " is not a number: " + value, ex);
             throw new IllegalArgumentException("Parameter " + property + " must be a number: " + value, ex);
         }
     }
@@ -237,7 +237,7 @@ public class EthereumConfig {
         try {
             return new BigDecimal(value);
         } catch (NumberFormatException ex) {
-            log.error("decimal[1]: error - " + property + " is not a number: " + value);
+            log.error("decimal[1]: error - " + property + " is not a number: " + value, ex);
             throw new IllegalArgumentException("Parameter " + property + " must be a number: " + value, ex);
         }
     }
@@ -285,7 +285,7 @@ public class EthereumConfig {
                 throw new IllegalArgumentException("Invalid ethereum rpc url: " + rpcUrl);
             }
         } catch (URISyntaxException ex) {
-            log.error("validate[3]: error - invalid ethereum rpc url: " + rpcUrl);
+            log.error("validate[3]: error - invalid ethereum rpc url: " + rpcUrl, ex);
             throw new IllegalArgumentException("Invalid ethereum rpc url: " + rpcUrl, ex);
         }
         if (chainId <= 0) {

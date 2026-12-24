@@ -106,7 +106,7 @@ public class BlockchainClient {
             return OperationResult.success(block, "Block found");
         } catch (RuntimeException ex) {
             log.error("findBlockByHash[5]: error - cannot find block by hash " + hash
-                    + ": " + ex.getMessage());
+                    + ": " + ex.getMessage(), ex);
             return OperationResult.error("Cannot find block by hash " + hash + ": " + ex.getMessage());
         }
     }
@@ -124,7 +124,7 @@ public class BlockchainClient {
             log.info("uploadFile[2]: file uploaded. lines=" + content.size());
             return OperationResult.success(content);
         } catch (MyException | RuntimeException ex) {
-            log.error("uploadFile[3]: file upload failed: " + ex.getMessage());
+            log.error("uploadFile[3]: file upload failed: " + ex.getMessage(), ex);
             return OperationResult.error(ex.getMessage());
         }
     }
@@ -142,7 +142,7 @@ public class BlockchainClient {
             log.info("countRecords[2]: records=" + records + ", file=" + fileName);
             return OperationResult.success(records);
         } catch (MyException | RuntimeException ex) {
-            log.error("countRecords[3]: counting failed: " + ex.getMessage());
+            log.error("countRecords[3]: counting failed: " + ex.getMessage(), ex);
             return OperationResult.error(ex.getMessage());
         }
     }

@@ -74,7 +74,7 @@ public class HistoryRecorder {
                     + ", method=" + methodName + ", status=" + status);
             return Optional.of(saved);
         } catch (RuntimeException ex) {
-            log.error("record[6]: history is unavailable, operation continues: " + ex.getMessage());
+            log.error("record[6]: history is unavailable, operation continues: " + ex.getMessage(), ex);
             return Optional.empty();
         }
     }

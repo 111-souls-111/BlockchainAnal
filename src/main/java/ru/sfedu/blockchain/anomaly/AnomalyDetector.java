@@ -103,7 +103,7 @@ public class AnomalyDetector implements AutoCloseable {
             log.info("detect[2]: detected anomalies=" + anomalies.size());
             return OperationResult.success(anomalies, "Anomalies detected: " + anomalies.size());
         } catch (RuntimeException ex) {
-            log.error("detect[3]: error - " + ex.getMessage());
+            log.error("detect[3]: error - " + ex.getMessage(), ex);
             return OperationResult.error("Cannot detect anomalies: " + ex.getMessage());
         }
     }
@@ -121,7 +121,7 @@ public class AnomalyDetector implements AutoCloseable {
             return OperationResult.success(anomalies,
                     "Suspicious volume anomalies detected: " + anomalies.size());
         } catch (RuntimeException ex) {
-            log.error("detectSuspiciousVolume[3]: error - " + ex.getMessage());
+            log.error("detectSuspiciousVolume[3]: error - " + ex.getMessage(), ex);
             return OperationResult.error("Cannot detect suspicious volume: " + ex.getMessage());
         }
     }
@@ -139,7 +139,7 @@ public class AnomalyDetector implements AutoCloseable {
             return OperationResult.success(anomalies,
                     "High frequency anomalies detected: " + anomalies.size());
         } catch (RuntimeException ex) {
-            log.error("detectHighFrequency[3]: error - " + ex.getMessage());
+            log.error("detectHighFrequency[3]: error - " + ex.getMessage(), ex);
             return OperationResult.error("Cannot detect high frequency: " + ex.getMessage());
         }
     }
@@ -157,7 +157,7 @@ public class AnomalyDetector implements AutoCloseable {
             return OperationResult.success(anomalies,
                     "Mixer interaction anomalies detected: " + anomalies.size());
         } catch (RuntimeException ex) {
-            log.error("detectMixerInteractions[3]: error - " + ex.getMessage());
+            log.error("detectMixerInteractions[3]: error - " + ex.getMessage(), ex);
             return OperationResult.error("Cannot detect mixer interactions: " + ex.getMessage());
         }
     }
@@ -202,7 +202,7 @@ public class AnomalyDetector implements AutoCloseable {
             return OperationResult.success(result,
                     "Anomalies saved: " + created + ", updated: " + updated);
         } catch (RuntimeException ex) {
-            log.error("detectAndSave[3]: error - " + ex.getMessage());
+            log.error("detectAndSave[3]: error - " + ex.getMessage(), ex);
             return OperationResult.error("Cannot save anomalies: " + ex.getMessage());
         }
     }
@@ -330,7 +330,7 @@ public class AnomalyDetector implements AutoCloseable {
         try {
             closeable.close();
         } catch (Exception ex) {
-            log.error("closeQuietly[1]: error - " + ex.getMessage());
+            log.error("closeQuietly[1]: error - " + ex.getMessage(), ex);
         }
     }
 
