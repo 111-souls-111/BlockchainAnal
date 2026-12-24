@@ -46,12 +46,29 @@ java -Dblockchain.data.dir=/tmp/ba-demo \
   Для связей/фильтров создаются индексы `idx_<таблица>_<колонка>`.
   `logevent.data` имеет тип `TEXT`; при запуске `initDataSource()` старая
   колонка `VARCHAR(2048)` автоматически мигрирует в `TEXT`.
+- Реляционная целостность PostgreSQL (`RelationalSchemaManager`): 11 именованных
+  FK (`transaction → block/address`, `logevent → transaction/address`,
+  `token → address`, `tokentransfer → transaction/token/address`; каскад при
+  удалении `block`, `RESTRICT` для используемых `address`/`token`),
+  5 именованных `UNIQUE CONSTRAINT` (`uq_block_block_number`,
+  `uq_block_block_hash`, `uq_transaction_tx_hash`, `uq_address_address`,
+  `uq_token_contract_address`), 11 `CHECK` и `NOT NULL`. ERD и полный список —
+  в [ERD.md](ERD.md) и `docs/uml/erd.png`.
+- Миграция существующей БД идемпотентна и выполняется в одной транзакции:
+  сначала заполняются `address`/`token` и `tokentransfer.tokenId` по legacy-ссылкам,
+  затем добавляются ограничения; при дублях/сиротах изменения откатываются с
+  ошибкой. `db`-провайдер инициализирует одну таблицу и её родителей; любая
+  команда `service` (например, `--provider service --command status`)
+  инициализирует все 9 таблиц и применяет схему целиком. Перед миграцией
+  рабочей БД:
+  `docker exec blockchain-postgres pg_dump -U blockchain -d blockchain -Fc > /tmp/backups/blockchain-before-fk.dump`.
 - DBeaver: **New Database Connection → PostgreSQL**
   - Host: `localhost`, Port: `5432`
   - Database: `blockchain`
   - Username: `blockchain`, Password: `blockchain`
   - после подключения: `Databases → blockchain → Schemas → public → Tables`
-    (двойной клик по таблице → вкладка `Data`).
+    (двойной клик по таблице → вкладка `Data`, вкладка `Properties → Constraints`
+    показывает FK/UNIQUE/CHECK); ERD — `docs/uml/erd.png`.
 - Проверка из терминала:
 
 ```bash
@@ -59,6 +76,17 @@ docker ps --filter name=blockchain-postgres
 docker exec blockchain-postgres psql -U blockchain -d blockchain -c "\dt"
 docker exec blockchain-postgres psql -U blockchain -d blockchain \
   -c "SELECT count(*) AS blocks FROM block; SELECT count(*) AS logs FROM logevent;"
+docker exec blockchain-postgres psql -U blockchain -d blockchain -P pager=off \
+  -c "SELECT conrelid::regclass AS table_name, conname, contype
+        FROM pg_constraint WHERE connamespace='public'::regnamespace
+        ORDER BY 1,3,2;"
+docker exec blockchain-postgres psql -U blockchain -d blockchain -P pager=off \
+  -c "SELECT 'fk' t, count(*) FROM pg_constraint
+        WHERE connamespace='public'::regnamespace AND contype='f'
+       UNION ALL SELECT 'unique', count(*) FROM pg_constraint
+        WHERE connamespace='public'::regnamespace AND contype='u'
+       UNION ALL SELECT 'check', count(*) FROM pg_constraint
+        WHERE connamespace='public'::regnamespace AND contype='c';"
 ```
 
 Если контейнеры ранее были созданы вручную и `docker compose up -d` ругается
@@ -79,6 +107,10 @@ java -Dblockchain.db.platform=h2 -Dblockchain.db.url="$H2URL" \
 
 - Файл БД: `/tmp/ba-e2e-h2.mv.db`. DBeaver: драйвер **H2**, URL выше,
   пользователь `blockchain`, пароль `blockchain`.
+- H2 используется как упрощённый SQL-режим без Docker: FK/UNIQUE/CHECK из
+  `RelationalSchemaManager` применяются только к PostgreSQL, поэтому в H2
+  доступны CRUD, запросы, индексы и миграции типов, но без реляционных
+  ограничений. Полная реляционная схема — в PostgreSQL (`docs/ERD.md`).
 
 ## 4. MongoDB — история изменений в контейнере `blockchain-mongo`
 
@@ -108,9 +140,10 @@ docker exec blockchain-mongo mongosh --quiet blockchain \
    `-Dblockchain.data.dir=...` и открыть файлы в редакторе/файловом менеджере.
 2. **SQL**: `docker start blockchain-postgres` (или `docker compose up -d postgres`),
    подключиться в DBeaver и открыть `public.block`, `public.logevent`,
-   `public.anomaly`; при необходимости выполнить
+   `public.anomaly`, вкладку **Constraints** и ERD `docs/uml/erd.png`;
+   при необходимости выполнить
    `--provider service --command sync --from 19000003 --to 19000003`
-   (после синхронизации автоматически запускается детектор аномалий).
+   (повторная синхронизация автоматически запускает детектор аномалий).
 3. **MongoDB**: `docker start blockchain-mongo`, выполнить CRUD с `--history`,
    открыть `blockchain.history` в DBeaver или через
    `--provider history --command list`.

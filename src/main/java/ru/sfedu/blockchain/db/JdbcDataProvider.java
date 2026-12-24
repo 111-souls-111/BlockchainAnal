@@ -128,15 +128,57 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
     @Override
     public synchronized void initDataSource() {
         log.debug("initDataSource[1]: initializing table " + tableName);
-        try (Statement statement = connection.createStatement()) {
-            statement.execute(createSql);
-            migrateDecimalColumns(statement);
-            migrateTextColumns(statement);
-            createIndexes(statement);
+        boolean manageTransaction = false;
+        try {
+            if (RelationalSchemaManager.isPostgres(connection)) {
+                manageTransaction = connection.getAutoCommit();
+                if (manageTransaction) {
+                    connection.setAutoCommit(false);
+                }
+            }
+            try (Statement statement = connection.createStatement()) {
+                statement.execute(createSql);
+                migrateDecimalColumns(statement);
+                migrateTextColumns(statement);
+                createIndexes(statement);
+                RelationalSchemaManager.apply(connection, entityClass);
+            }
+            if (manageTransaction) {
+                connection.commit();
+            }
             log.debug("initDataSource[2]: table " + tableName + " is ready.");
         } catch (SQLException ex) {
+            rollbackQuietly(manageTransaction);
             log.error("initDataSource[3]: error - " + ex.getMessage());
             throw new DataProviderException("Cannot create table: " + tableName, ex);
+        } catch (RuntimeException ex) {
+            rollbackQuietly(manageTransaction);
+            log.error("initDataSource[4]: error - " + ex.getMessage());
+            throw ex;
+        } finally {
+            restoreAutoCommit(manageTransaction);
+        }
+    }
+
+    private void rollbackQuietly(boolean manageTransaction) {
+        if (!manageTransaction) {
+            return;
+        }
+        try {
+            connection.rollback();
+        } catch (SQLException ex) {
+            log.error("rollbackQuietly[1]: error - " + ex.getMessage());
+        }
+    }
+
+    private void restoreAutoCommit(boolean manageTransaction) {
+        if (!manageTransaction) {
+            return;
+        }
+        try {
+            connection.setAutoCommit(true);
+        } catch (SQLException ex) {
+            log.error("restoreAutoCommit[1]: error - " + ex.getMessage());
         }
     }
 

@@ -6,8 +6,10 @@ import org.junit.AfterClass;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import ru.sfedu.blockchain.beans.Address;
 import ru.sfedu.blockchain.beans.Block;
 import ru.sfedu.blockchain.beans.LogEvent;
+import ru.sfedu.blockchain.beans.Token;
 import ru.sfedu.blockchain.beans.TokenTransfer;
 import ru.sfedu.blockchain.beans.Transaction;
 import ru.sfedu.blockchain.db.DatabaseConfig;
@@ -35,6 +37,11 @@ import static org.junit.Assert.assertTrue;
 
 public class JdbcDataProviderPostgresTest extends TestBase {
 
+    private static final String[] TABLES = {
+            "tokentransfer", "logevent", "token", "transaction", "address", "block",
+            "anomaly", "reorganization", "indexerstatus"
+    };
+
     private static EmbeddedPostgres postgres;
 
     private Connection connection;
@@ -57,8 +64,9 @@ public class JdbcDataProviderPostgresTest extends TestBase {
         DatabaseConfig config = new DatabaseConfig(DbPlatform.POSTGRES,
                 postgres.getJdbcUrl("postgres", "postgres"), "postgres", "postgres");
         connection = DbConnectionFactory.open(config);
-        dropTable("block");
-        dropTable("transaction");
+        for (String table : TABLES) {
+            dropTable(table);
+        }
         provider = new JdbcDataProvider<>(Block.class, connection);
         provider.initDataSource();
     }
@@ -70,7 +78,69 @@ public class JdbcDataProviderPostgresTest extends TestBase {
 
     private void dropTable(String table) throws SQLException {
         try (Statement statement = connection.createStatement()) {
-            statement.execute("DROP TABLE IF EXISTS \"" + table + "\"");
+            statement.execute("DROP TABLE IF EXISTS \"" + table + "\" CASCADE");
+        }
+    }
+
+    private void ensureBlock(long blockNumber, String blockHash) {
+        if (!provider.existsBy("blockNumber", blockNumber)) {
+            provider.saveRecord(new Block(blockNumber, blockHash, null,
+                    LocalDateTime.of(2026, 1, 1, 12, 0), 2));
+        }
+    }
+
+    private Address ensureAddress(String address, boolean contract) {
+        JdbcDataProvider<Address> addressProvider =
+                new JdbcDataProvider<>(Address.class, connection, false);
+        addressProvider.initDataSource();
+        try {
+            Optional<Address> existing = addressProvider.findOneBy("address", address);
+            if (existing.isPresent()) {
+                return existing.get();
+            }
+            return addressProvider.saveRecord(new Address(address, contract));
+        } finally {
+            addressProvider.close();
+        }
+    }
+
+    private Transaction ensureTransaction(String txHash) {
+        ensureBlock(1L, "0xhash1");
+        ensureAddress("0xfrom", false);
+        ensureAddress("0xto", false);
+        JdbcDataProvider<Transaction> transactionProvider =
+                new JdbcDataProvider<>(Transaction.class, connection, false);
+        transactionProvider.initDataSource();
+        try {
+            Optional<Transaction> existing = transactionProvider.findOneBy("txHash", txHash);
+            if (existing.isPresent()) {
+                return existing.get();
+            }
+            Transaction transaction = new Transaction(txHash, new BigDecimal("10.50"));
+            transaction.setTimestamp(LocalDateTime.of(2026, 2, 3, 10, 15));
+            transaction.setBlockNumber(1L);
+            transaction.setFromAddress("0xfrom");
+            transaction.setToAddress("0xto");
+            transaction.setStatus(Boolean.TRUE);
+            return transactionProvider.saveRecord(transaction);
+        } finally {
+            transactionProvider.close();
+        }
+    }
+
+    private Token ensureToken(String contractAddress) {
+        ensureAddress(contractAddress, true);
+        JdbcDataProvider<Token> tokenProvider =
+                new JdbcDataProvider<>(Token.class, connection, false);
+        tokenProvider.initDataSource();
+        try {
+            Optional<Token> existing = tokenProvider.findOneBy("contractAddress", contractAddress);
+            if (existing.isPresent()) {
+                return existing.get();
+            }
+            return tokenProvider.saveRecord(new Token(null, contractAddress, "TKN", "Token", 18));
+        } finally {
+            tokenProvider.close();
         }
     }
 
@@ -183,8 +253,11 @@ public class JdbcDataProviderPostgresTest extends TestBase {
     }
 
     @Test
-    public void testQueryOnTransactions() throws SQLException {
-        dropTable("transaction");
+    public void testQueryOnTransactions() {
+        ensureBlock(1L, "0xhash1");
+        ensureBlock(2L, "0xhash2");
+        ensureAddress("0xfrom", false);
+        ensureAddress("0xto", false);
         JdbcDataProvider<Transaction> transactionProvider =
                 new JdbcDataProvider<>(Transaction.class, connection, false);
         transactionProvider.initDataSource();
@@ -258,8 +331,9 @@ public class JdbcDataProviderPostgresTest extends TestBase {
     }
 
     @Test
-    public void testLargeTokenAmountRoundtrip() throws SQLException {
-        dropTable("tokentransfer");
+    public void testLargeTokenAmountRoundtrip() {
+        Transaction transaction = ensureTransaction("0xtxlarge");
+        Token token = ensureToken("0xcontract");
         JdbcDataProvider<TokenTransfer> transferProvider =
                 new JdbcDataProvider<>(TokenTransfer.class, connection, false);
         transferProvider.initDataSource();
@@ -267,7 +341,8 @@ public class JdbcDataProviderPostgresTest extends TestBase {
             BigDecimal amount = new BigDecimal(
                     "115792089237316195423570985008687907853269984665640564039457584007913129639935");
             TokenTransfer saved = transferProvider.saveRecord(new TokenTransfer(
-                    "0xtxlarge", null, "0xcontract", "0xfrom", "0xto", amount));
+                    transaction.getTxHash(), token.getId(), "0xcontract",
+                    "0xfrom", "0xto", amount));
 
             TokenTransfer found = transferProvider.getRecordById(saved.getId()).get();
 
@@ -294,7 +369,8 @@ public class JdbcDataProviderPostgresTest extends TestBase {
 
     @Test
     public void testLogEventLongDataRoundtrip() throws SQLException {
-        dropTable("logevent");
+        ensureTransaction("0xtxlong");
+        ensureAddress("0xcontract", true);
         JdbcDataProvider<LogEvent> logProvider =
                 new JdbcDataProvider<>(LogEvent.class, connection, false);
         logProvider.initDataSource();
@@ -315,6 +391,8 @@ public class JdbcDataProviderPostgresTest extends TestBase {
 
     @Test
     public void testLogEventMigratesLegacyVarcharDataColumn() throws SQLException {
+        ensureTransaction("0xtxlegacy");
+        ensureAddress("0xcontract", true);
         dropTable("logevent");
         try (Statement statement = connection.createStatement()) {
             statement.execute("CREATE TABLE \"logevent\" ("
@@ -354,11 +432,12 @@ public class JdbcDataProviderPostgresTest extends TestBase {
 
     @Test
     public void testTransactionRoundtrip() {
+        ensureTransaction("0xtx1");
         JdbcDataProvider<Transaction> transactionProvider =
                 new JdbcDataProvider<>(Transaction.class, connection, false);
         transactionProvider.initDataSource();
         try {
-            Transaction saved = transactionProvider.saveRecord(createTransaction());
+            Transaction saved = transactionProvider.findOneBy("txHash", "0xtx1").get();
 
             Transaction found = transactionProvider.getRecordById(saved.getId()).get();
 

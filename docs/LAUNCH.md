@@ -31,8 +31,11 @@ mvn javadoc:javadoc
 
 - исполняемый JAR: `target/blockchainAnal-1.0-SNAPSHOT.jar`;
 - JavaDoc: `target/reports/apidocs/index.html`;
-- тесты: 518 тестов, 0 ошибок, 1 пропуск (`EthereumRpcIntegrationTest`
-  включается флагом `-Dblockchain.eth.it=true`).
+- тесты: 530 тестов, 0 ошибок, 1 пропуск (`EthereumRpcIntegrationTest`
+  включается флагом `-Dblockchain.eth.it=true`); PostgreSQL-тесты включают
+  `RelationalSchemaPostgresTest` (FK/UNIQUE/CHECK, каскады, `RESTRICT`,
+  миграция legacy-данных, откат) и `IndexerServicePostgresTest` (сквозной
+  `sync`/`syncFromLast` и реорганизация под FK).
 
 Для дальнейших команд удобно задать переменную:
 
@@ -131,6 +134,69 @@ java -jar "$JAR" --provider db --command list --entity Anomaly --format json
 `tokentransfer`, `logevent`, `anomaly`, `reorganization`, `indexerstatus`.
 `logevent.data` хранится как `TEXT`; старая колонка `VARCHAR(2048)` автоматически
 мигрирует при инициализации провайдера.
+
+### Реляционная целостность и миграция
+
+Для PostgreSQL `RelationalSchemaManager` идемпотентно добавляет к таблицам:
+
+- 11 именованных FK: `transaction → block/address`,
+  `logevent → transaction/address`, `token → address`,
+  `tokentransfer → transaction/token/address`; удаление `block` каскадно удаляет
+  зависимые `transaction`/`logevent`/`tokentransfer`, а используемые
+  `address`/`token` защищены `ON DELETE RESTRICT`;
+- 5 именованных `UNIQUE CONSTRAINT`: `uq_block_block_number`,
+  `uq_block_block_hash`, `uq_transaction_tx_hash`, `uq_address_address`,
+  `uq_token_contract_address`;
+- 11 `CHECK`: неотрицательные номера блоков/значения/суммы/decimals,
+  допустимые enum-значения `anomaly`/`indexerstatus`, `lastProcessedBlock >= -1`;
+- `NOT NULL` для обязательных колонок и индексы для связей/фильтров.
+
+Перед добавлением ограничений миграция в одной транзакции заполняет недостающие
+`address` из ссылок `transaction`/`logevent`/`tokentransfer`/`token`, создаёт
+недостающие `token` по `tokentransfer.contractAddress` и синхронизирует
+`tokentransfer.tokenId` с `token.id`. При дублях или сиротских ссылках
+транзакция откатывается, а команда завершается ошибкой с понятным сообщением.
+Повторный запуск миграции безопасен.
+
+`db`-провайдер применяет схему к инициализируемой таблице и её родителям;
+любая команда `service` инициализирует все 9 таблиц и применяет схему целиком:
+
+```bash
+java -jar "$JAR" --provider service --command status
+```
+
+Перед миграцией рабочей БД сделайте резервную копию:
+
+```bash
+docker exec blockchain-postgres pg_dump -U blockchain -d blockchain -Fc \
+  > /tmp/backups/blockchain-before-fk.dump
+```
+
+Проверка ограничений и данных:
+
+```bash
+docker exec blockchain-postgres psql -U blockchain -d blockchain -P pager=off \
+  -c "SELECT conrelid::regclass AS table_name, conname, contype
+        FROM pg_constraint WHERE connamespace='public'::regnamespace
+        ORDER BY 1,3,2;"
+
+docker exec blockchain-postgres psql -U blockchain -d blockchain -P pager=off \
+  -c "SELECT 'fk' t, count(*) FROM pg_constraint
+        WHERE connamespace='public'::regnamespace AND contype='f'
+       UNION ALL SELECT 'unique', count(*) FROM pg_constraint
+        WHERE connamespace='public'::regnamespace AND contype='u'
+       UNION ALL SELECT 'check', count(*) FROM pg_constraint
+        WHERE connamespace='public'::regnamespace AND contype='c';"
+```
+
+Ожидается `fk = 11`, `unique = 5`, `check = 11`. ERD и полное описание
+ограничений — в [ERD.md](ERD.md) и `docs/uml/erd.png`.
+
+При ручном CRUD через `--provider db` соблюдайте порядок ссылок: сначала
+создайте `Address` и `Block`, затем зависимые `Transaction`, `Token`, `LogEvent`
+и `TokenTransfer`. Нарушение FK/UNIQUE/CHECK возвращает код `1` и пишет ошибку
+в `logs/app.log` (например, дубликат `blockNumber` или удаление используемого
+`address`).
 
 ## 7. Проверить историю изменений в MongoDB
 
@@ -241,6 +307,14 @@ java -Dblockchain.db.platform=h2 -Dblockchain.db.url="$H2URL" \
 - Username: `blockchain`
 - Password: `blockchain`
 - Путь: `blockchain → Schemas → public → Tables`
+- Ограничения: открыть таблицу → вкладка **Properties → Constraints**;
+  для `transaction`, `logevent`, `tokentransfer`, `token` видны
+  `FOREIGN KEY` с правилами `ON DELETE CASCADE`/`RESTRICT`, для `block`,
+  `transaction`, `address`, `token` — именованные `UNIQUE`, для `block`,
+  `transaction`, `token`, `tokentransfer`, `anomaly`, `reorganization`,
+  `indexerstatus` — `CHECK`.
+- ERD-диаграмма: `docs/uml/erd.png` (исходник и таблицы ограничений —
+  `docs/ERD.md`).
 
 ### MongoDB
 
@@ -270,6 +344,7 @@ java -Dblockchain.db.platform=h2 -Dblockchain.db.url="$H2URL" \
 - `--verbose` включает DEBUG в консоли.
 - `--format json` выводит результат в JSON.
 - Подробная карта хранения данных: `docs/DATA_LOCATIONS.md`.
+- Реляционная схема, ограничения и миграция: `docs/ERD.md` и `docs/uml/erd.png`.
 - Сводка по ЛР5–ЛР7: `docs/SUMMARY_LR5-LR7.md`.
 - Справка по CLI: `readme.txt` и `--help`.
 
@@ -278,9 +353,11 @@ java -Dblockchain.db.platform=h2 -Dblockchain.db.url="$H2URL" \
 1. `mvn clean test` и `mvn clean package`.
 2. `docker start blockchain-postgres blockchain-mongo`.
 3. Показать CSV/XML CRUD и файлы в `data/` или `/tmp/ba-demo`.
-4. Показать CRUD в PostgreSQL и таблицы в DBeaver.
+4. Показать CRUD в PostgreSQL, таблицы в DBeaver и ограничения
+   (**Properties → Constraints**, ERD `docs/uml/erd.png`).
 5. Показать `--history` и коллекцию `blockchain.history` в MongoDB.
-6. Выполнить `service sync --from 19000003 --to 19000003 --format json`.
+6. Выполнить `service sync --from 19000003 --to 19000003 --format json`
+   (повторная синхронизация уже сохранённого блока идемпотентна).
 7. Выполнить `service anomalies --detect`.
 8. Показать таблицы `block`, `transaction`, `logevent`, `address`, `token`,
    `tokentransfer`, `anomaly` в DBeaver.
