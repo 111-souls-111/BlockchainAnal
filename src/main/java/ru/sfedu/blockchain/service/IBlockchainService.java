@@ -141,6 +141,13 @@ public interface IBlockchainService extends AutoCloseable {
     OperationResult<List<Anomaly>> getAnomalies();
 
     /**
+     * Запускает анализ аномалий по сохранённым транзакциям и сохраняет новые или изменённые аномалии.
+     *
+     * @return результат операции со списком сохранённых и обновлённых аномалий.
+     */
+    OperationResult<List<Anomaly>> detectAnomalies();
+
+    /**
      * Возвращает все зафиксированные реорганизации цепи.
      *
      * @return результат операции со списком реорганизаций.

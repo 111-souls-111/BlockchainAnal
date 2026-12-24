@@ -537,6 +537,10 @@ public class AppTest extends TestBase {
         assertEquals(1, service.anomaliesCalls);
 
         assertEquals(App.EXIT_SUCCESS, app.run(new String[]{
+                "--provider", "service", "--command", "anomalies", "--detect"}));
+        assertEquals(1, service.detectCalls);
+
+        assertEquals(App.EXIT_SUCCESS, app.run(new String[]{
                 "--provider", "service", "--command", "reorgs"}));
         assertEquals(1, service.reorgsCalls);
 
@@ -604,6 +608,8 @@ public class AppTest extends TestBase {
         service.anomaliesResult = OperationResult.error("anomalies failed");
         assertEquals(App.EXIT_FAILURE, app.run(new String[]{
                 "--provider", "service", "--command", "anomalies"}));
+        assertEquals(App.EXIT_FAILURE, app.run(new String[]{
+                "--provider", "service", "--command", "anomalies", "--detect"}));
         service.reorgsResult = OperationResult.error("reorgs failed");
         assertEquals(App.EXIT_FAILURE, app.run(new String[]{
                 "--provider", "service", "--command", "reorgs"}));
@@ -874,6 +880,7 @@ public class AppTest extends TestBase {
         private int stopCalls;
         private int tokensCalls;
         private int anomaliesCalls;
+        private int detectCalls;
         private int reorgsCalls;
         private BlockRange lastRange;
         private TimeRange lastTimeRange;
@@ -981,6 +988,12 @@ public class AppTest extends TestBase {
         @Override
         public OperationResult<List<Anomaly>> getAnomalies() {
             anomaliesCalls++;
+            return anomaliesResult;
+        }
+
+        @Override
+        public OperationResult<List<Anomaly>> detectAnomalies() {
+            detectCalls++;
             return anomaliesResult;
         }
 

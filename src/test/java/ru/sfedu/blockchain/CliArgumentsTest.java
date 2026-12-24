@@ -49,6 +49,15 @@ public class CliArgumentsTest {
         assertEquals("SUCCESS", arguments.optional("status").get());
     }
 
+    @Test
+    public void testParseDetectFlag() {
+        CliArguments arguments = CliArguments.parse(new String[]{
+                "--provider", "service", "--command", "anomalies", "--detect"});
+
+        assertTrue(arguments.has("detect"));
+        assertTrue(arguments.flag("detect"));
+    }
+
     @Test(expected = CliUsageException.class)
     public void testParseUnknownOption() {
         CliArguments.parse(new String[]{"--unknown", "value"});
