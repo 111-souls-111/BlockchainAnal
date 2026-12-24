@@ -2,10 +2,13 @@ package ru.sfedu.blockchain.indexer;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.apache.log4j.Logger;
+import ru.sfedu.blockchain.beans.Address;
+import ru.sfedu.blockchain.beans.Anomaly;
 import ru.sfedu.blockchain.beans.Block;
 import ru.sfedu.blockchain.beans.IndexerStatus;
 import ru.sfedu.blockchain.beans.LogEvent;
 import ru.sfedu.blockchain.beans.Reorganization;
+import ru.sfedu.blockchain.beans.Token;
 import ru.sfedu.blockchain.beans.TokenTransfer;
 import ru.sfedu.blockchain.beans.Transaction;
 import ru.sfedu.blockchain.beans.enums.IndexerState;
@@ -18,10 +21,15 @@ import ru.sfedu.blockchain.eth.EthereumRpcClient;
 import ru.sfedu.blockchain.eth.IEthereumRpcClient;
 import ru.sfedu.blockchain.eth.RpcException;
 
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -43,6 +51,9 @@ public class IndexerService implements AutoCloseable {
     private final IQueryProvider<LogEvent> logProvider;
     private final IQueryProvider<TokenTransfer> tokenTransferProvider;
     private final IQueryProvider<Reorganization> reorganizationProvider;
+    private final IQueryProvider<Address> addressProvider;
+    private final IQueryProvider<Token> tokenProvider;
+    private final IQueryProvider<Anomaly> anomalyProvider;
     private final IndexerStateStore stateStore;
     private final EthereumConfig config;
 
@@ -73,6 +84,39 @@ public class IndexerService implements AutoCloseable {
                           IQueryProvider<Reorganization> reorganizationProvider,
                           IndexerStateStore stateStore,
                           EthereumConfig config) {
+        this(rpcClient, mapper, blockProvider, transactionProvider, logProvider,
+                tokenTransferProvider, reorganizationProvider, stateStore, config,
+                null, null, null);
+    }
+
+    /**
+     * Создаёт экземпляр класса IndexerService с сохранением адресов, токенов и очисткой аномалий.
+     *
+     * @param rpcClient клиент Ethereum JSON-RPC
+     * @param mapper маппер Ethereum
+     * @param blockProvider провайдер блоков
+     * @param transactionProvider провайдер транзакций
+     * @param logProvider провайдер логов
+     * @param tokenTransferProvider провайдер переводов токенов
+     * @param reorganizationProvider провайдер реорганизаций
+     * @param stateStore хранилище состояния индексатора
+     * @param config конфигурация
+     * @param addressProvider провайдер адресов или null, если адреса не сохраняются
+     * @param tokenProvider провайдер токенов или null, если токены не сохраняются
+     * @param anomalyProvider провайдер аномалий или null, если аномалии не очищаются
+     */
+    public IndexerService(IEthereumRpcClient rpcClient,
+                          EthereumMapper mapper,
+                          IQueryProvider<Block> blockProvider,
+                          IQueryProvider<Transaction> transactionProvider,
+                          IQueryProvider<LogEvent> logProvider,
+                          IQueryProvider<TokenTransfer> tokenTransferProvider,
+                          IQueryProvider<Reorganization> reorganizationProvider,
+                          IndexerStateStore stateStore,
+                          EthereumConfig config,
+                          IQueryProvider<Address> addressProvider,
+                          IQueryProvider<Token> tokenProvider,
+                          IQueryProvider<Anomaly> anomalyProvider) {
         this.rpcClient = require("Ethereum rpc client", rpcClient);
         this.mapper = require("Ethereum mapper", mapper);
         this.blockProvider = require("Block provider", blockProvider);
@@ -82,6 +126,9 @@ public class IndexerService implements AutoCloseable {
         this.reorganizationProvider = require("Reorganization provider", reorganizationProvider);
         this.stateStore = require("Indexer state store", stateStore);
         this.config = require("Ethereum config", config);
+        this.addressProvider = addressProvider;
+        this.tokenProvider = tokenProvider;
+        this.anomalyProvider = anomalyProvider;
         log.debug("IndexerService[1]: created.");
     }
 
@@ -119,12 +166,21 @@ public class IndexerService implements AutoCloseable {
                 DatabaseProviderFactory.createQuery(dbConfig, TokenTransfer.class);
         IQueryProvider<Reorganization> reorganizationProvider =
                 DatabaseProviderFactory.createQuery(dbConfig, Reorganization.class);
+        IQueryProvider<Address> addressProvider =
+                DatabaseProviderFactory.createQuery(dbConfig, Address.class);
+        IQueryProvider<Token> tokenProvider =
+                DatabaseProviderFactory.createQuery(dbConfig, Token.class);
+        IQueryProvider<Anomaly> anomalyProvider =
+                DatabaseProviderFactory.createQuery(dbConfig, Anomaly.class);
 
         blockProvider.initDataSource();
         transactionProvider.initDataSource();
         logProvider.initDataSource();
         tokenTransferProvider.initDataSource();
         reorganizationProvider.initDataSource();
+        addressProvider.initDataSource();
+        tokenProvider.initDataSource();
+        anomalyProvider.initDataSource();
 
         IndexerStateStore stateStore = new IndexerStateStore(
                 DatabaseProviderFactory.createQuery(dbConfig, IndexerStatus.class));
@@ -134,7 +190,8 @@ public class IndexerService implements AutoCloseable {
         log.debug("create[3]: indexer created for database platform=" + dbConfig.getPlatform());
         return new IndexerService(rpcClient, new EthereumMapper(), blockProvider,
                 transactionProvider, logProvider, tokenTransferProvider,
-                reorganizationProvider, stateStore, ethConfig);
+                reorganizationProvider, stateStore, ethConfig,
+                addressProvider, tokenProvider, anomalyProvider);
     }
 
     /**
@@ -302,6 +359,9 @@ public class IndexerService implements AutoCloseable {
         closeQuietly(logProvider);
         closeQuietly(tokenTransferProvider);
         closeQuietly(reorganizationProvider);
+        closeQuietly(addressProvider);
+        closeQuietly(tokenProvider);
+        closeQuietly(anomalyProvider);
     }
 
     private void runLoop() {
@@ -455,9 +515,13 @@ public class IndexerService implements AutoCloseable {
                 newTxHashes.add(transaction.getTxHash());
             }
         }
+        Map<String, Boolean> affectedAddresses = new LinkedHashMap<>();
         for (Transaction existing : transactionProvider.findBy("blockNumber", blockNumber)) {
             if (existing.getTxHash() == null || !newTxHashes.contains(existing.getTxHash())) {
+                trackAddress(affectedAddresses, existing.getFromAddress(), false);
+                trackAddress(affectedAddresses, existing.getToAddress(), false);
                 deleteLogsAndTransfers(existing.getTxHash());
+                deleteAnomaliesForEntity(existing.getTxHash());
                 transactionProvider.deleteRecord(existing);
             }
         }
@@ -465,6 +529,8 @@ public class IndexerService implements AutoCloseable {
         for (Transaction transaction : transactions) {
             deleteLogsAndTransfers(transaction.getTxHash());
             saveOrUpdateTransaction(transaction);
+            trackAddress(affectedAddresses, transaction.getFromAddress(), false);
+            trackAddress(affectedAddresses, transaction.getToAddress(), false);
             accumulator.transactionsSaved++;
         }
         for (LogEvent event : mapper.mapLogs(logs)) {
@@ -472,11 +538,20 @@ public class IndexerService implements AutoCloseable {
             accumulator.logsSaved++;
         }
         for (TokenTransfer transfer : mapper.mapTokenTransfers(logs)) {
-            transfer.setTokenId(null);
+            transfer.setTokenId(resolveTokenId(transfer.getContractAddress()));
             tokenTransferProvider.saveRecord(transfer);
+            trackAddress(affectedAddresses, transfer.getFromAddress(), false);
+            trackAddress(affectedAddresses, transfer.getToAddress(), false);
+            trackAddress(affectedAddresses, transfer.getContractAddress(), true);
             accumulator.tokenTransfersSaved++;
         }
         saveOrUpdateBlock(block);
+        if (addressProvider != null) {
+            for (Map.Entry<String, Boolean> entry : affectedAddresses.entrySet()) {
+                refreshAddress(entry.getKey(), block.getTimestamp(),
+                        Boolean.TRUE.equals(entry.getValue()));
+            }
+        }
         accumulator.blocksProcessed++;
         log.debug("processBlock[1]: block " + blockNumber + " processed: txs=" + transactions.size()
                 + ", logs=" + logs.size());
@@ -512,10 +587,22 @@ public class IndexerService implements AutoCloseable {
 
     private void processOrphans(List<OrphanBlock> orphans, SyncAccumulator accumulator) {
         orphans.sort(Comparator.comparing(orphan -> orphan.block.getBlockNumber()));
+        Set<String> affectedAddresses = new LinkedHashSet<>();
+        Set<String> touchedContracts = new LinkedHashSet<>();
         for (OrphanBlock orphan : orphans) {
             Long blockNumber = orphan.block.getBlockNumber();
             for (Transaction transaction : transactionProvider.findBy("blockNumber", blockNumber)) {
-                deleteLogsAndTransfers(transaction.getTxHash());
+                String txHash = transaction.getTxHash();
+                addIfPresent(affectedAddresses, transaction.getFromAddress());
+                addIfPresent(affectedAddresses, transaction.getToAddress());
+                for (TokenTransfer transfer : tokenTransferProvider.findBy("txHash", txHash)) {
+                    addIfPresent(affectedAddresses, transfer.getFromAddress());
+                    addIfPresent(affectedAddresses, transfer.getToAddress());
+                    addIfPresent(affectedAddresses, transfer.getContractAddress());
+                    addIfPresent(touchedContracts, transfer.getContractAddress());
+                }
+                deleteLogsAndTransfers(txHash);
+                deleteAnomaliesForEntity(txHash);
                 transactionProvider.deleteRecord(transaction);
             }
             blockProvider.deleteRecord(orphan.block);
@@ -526,6 +613,137 @@ public class IndexerService implements AutoCloseable {
             accumulator.reorganizationsDetected++;
             log.info("processOrphans[1]: orphan block rolled back: number=" + blockNumber
                     + ", oldHash=" + orphan.block.getBlockHash() + ", newHash=" + newHash);
+        }
+        cleanupTokens(touchedContracts);
+        for (String address : affectedAddresses) {
+            deleteAnomaliesForEntity(address);
+            if (addressProvider != null) {
+                refreshAddress(address, null, false);
+            }
+        }
+    }
+
+    private void cleanupTokens(Set<String> contracts) {
+        if (tokenProvider == null) {
+            return;
+        }
+        for (String contractAddress : contracts) {
+            if (tokenTransferProvider.existsBy("contractAddress", contractAddress)) {
+                continue;
+            }
+            Optional<Token> token = tokenProvider.findOneBy("contractAddress", contractAddress);
+            if (token.isPresent()) {
+                tokenProvider.deleteRecord(token.get());
+            }
+        }
+    }
+
+    private Long resolveTokenId(String contractAddress) {
+        if (tokenProvider == null || contractAddress == null || contractAddress.isBlank()) {
+            return null;
+        }
+        Optional<Token> existing = tokenProvider.findOneBy("contractAddress", contractAddress);
+        if (existing.isPresent()) {
+            return existing.get().getId();
+        }
+        Token token = new Token();
+        token.setContractAddress(contractAddress);
+        Token saved = tokenProvider.saveRecord(token);
+        return saved.getId();
+    }
+
+    private void trackAddress(Map<String, Boolean> addresses, String address, boolean contract) {
+        if (address == null || address.isBlank()) {
+            return;
+        }
+        addresses.merge(address, contract, Boolean::logicalOr);
+    }
+
+    private void addIfPresent(Set<String> values, String value) {
+        if (value != null && !value.isBlank()) {
+            values.add(value);
+        }
+    }
+
+    private void refreshAddress(String address, LocalDateTime fallbackTimestamp,
+                                boolean contractHint) {
+        if (address == null || address.isBlank()) {
+            return;
+        }
+        Optional<Address> existing = addressProvider.findOneBy("address", address);
+        List<Transaction> outgoing = transactionProvider.findBy("fromAddress", address);
+        List<Transaction> incoming = transactionProvider.findBy("toAddress", address);
+        boolean hasTransfers = tokenTransferProvider.existsBy("fromAddress", address)
+                || tokenTransferProvider.existsBy("toAddress", address)
+                || tokenTransferProvider.existsBy("contractAddress", address);
+        if (outgoing.isEmpty() && incoming.isEmpty() && !hasTransfers) {
+            if (existing.isPresent()) {
+                addressProvider.deleteRecord(existing.get());
+            }
+            return;
+        }
+        BigDecimal balance = BigDecimal.ZERO;
+        LocalDateTime first = null;
+        LocalDateTime last = null;
+        for (Transaction transaction : outgoing) {
+            if (includesValue(transaction) && transaction.getValue() != null) {
+                balance = balance.subtract(transaction.getValue());
+            }
+            LocalDateTime timestamp = transaction.getTimestamp();
+            if (timestamp != null) {
+                if (first == null || timestamp.isBefore(first)) {
+                    first = timestamp;
+                }
+                if (last == null || timestamp.isAfter(last)) {
+                    last = timestamp;
+                }
+            }
+        }
+        for (Transaction transaction : incoming) {
+            if (includesValue(transaction) && transaction.getValue() != null) {
+                balance = balance.add(transaction.getValue());
+            }
+            LocalDateTime timestamp = transaction.getTimestamp();
+            if (timestamp != null) {
+                if (first == null || timestamp.isBefore(first)) {
+                    first = timestamp;
+                }
+                if (last == null || timestamp.isAfter(last)) {
+                    last = timestamp;
+                }
+            }
+        }
+        if (fallbackTimestamp != null) {
+            if (first == null || fallbackTimestamp.isBefore(first)) {
+                first = fallbackTimestamp;
+            }
+            if (last == null || fallbackTimestamp.isAfter(last)) {
+                last = fallbackTimestamp;
+            }
+        }
+        Address entity = existing.orElseGet(Address::new);
+        entity.setAddress(address);
+        boolean isContract = (existing.isPresent()
+                && Boolean.TRUE.equals(existing.get().isContract()))
+                || contractHint
+                || tokenTransferProvider.existsBy("contractAddress", address);
+        entity.setContract(isContract);
+        entity.setBalance(balance);
+        entity.setFirstSeen(first);
+        entity.setLastActive(last);
+        addressProvider.saveRecord(entity);
+    }
+
+    private boolean includesValue(Transaction transaction) {
+        return transaction.getStatus() == null || Boolean.TRUE.equals(transaction.getStatus());
+    }
+
+    private void deleteAnomaliesForEntity(String entityId) {
+        if (anomalyProvider == null || entityId == null || entityId.isBlank()) {
+            return;
+        }
+        for (Anomaly anomaly : anomalyProvider.findBy("entityId", entityId)) {
+            anomalyProvider.deleteRecord(anomaly);
         }
     }
 
@@ -644,6 +862,9 @@ public class IndexerService implements AutoCloseable {
     }
 
     private void closeQuietly(AutoCloseable closeable) {
+        if (closeable == null) {
+            return;
+        }
         try {
             closeable.close();
         } catch (Exception ex) {

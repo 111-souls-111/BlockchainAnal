@@ -7,12 +7,17 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import ru.sfedu.blockchain.beans.Address;
+import ru.sfedu.blockchain.beans.Anomaly;
 import ru.sfedu.blockchain.beans.Block;
 import ru.sfedu.blockchain.beans.IndexerStatus;
 import ru.sfedu.blockchain.beans.LogEvent;
 import ru.sfedu.blockchain.beans.Reorganization;
+import ru.sfedu.blockchain.beans.Token;
 import ru.sfedu.blockchain.beans.TokenTransfer;
 import ru.sfedu.blockchain.beans.Transaction;
+import ru.sfedu.blockchain.beans.enums.AnomalyType;
+import ru.sfedu.blockchain.beans.enums.EntityType;
 import ru.sfedu.blockchain.beans.enums.IndexerState;
 import ru.sfedu.blockchain.db.DatabaseConfig;
 import ru.sfedu.blockchain.db.DatabaseProviderFactory;
@@ -62,6 +67,9 @@ public class IndexerServiceTest extends TestBase {
     private IQueryProvider<LogEvent> logProvider;
     private IQueryProvider<TokenTransfer> transferProvider;
     private IQueryProvider<Reorganization> reorganizationProvider;
+    private IQueryProvider<Address> addressProvider;
+    private IQueryProvider<Token> tokenProvider;
+    private IQueryProvider<Anomaly> anomalyProvider;
     private IndexerStateStore stateStore;
     private EthereumConfig config;
     private IndexerService indexer;
@@ -77,11 +85,17 @@ public class IndexerServiceTest extends TestBase {
         logProvider = DatabaseProviderFactory.createQuery(dbConfig, LogEvent.class);
         transferProvider = DatabaseProviderFactory.createQuery(dbConfig, TokenTransfer.class);
         reorganizationProvider = DatabaseProviderFactory.createQuery(dbConfig, Reorganization.class);
+        addressProvider = DatabaseProviderFactory.createQuery(dbConfig, Address.class);
+        tokenProvider = DatabaseProviderFactory.createQuery(dbConfig, Token.class);
+        anomalyProvider = DatabaseProviderFactory.createQuery(dbConfig, Anomaly.class);
         blockProvider.initDataSource();
         transactionProvider.initDataSource();
         logProvider.initDataSource();
         transferProvider.initDataSource();
         reorganizationProvider.initDataSource();
+        addressProvider.initDataSource();
+        tokenProvider.initDataSource();
+        anomalyProvider.initDataSource();
         stateStore = new IndexerStateStore(
                 DatabaseProviderFactory.createQuery(dbConfig, IndexerStatus.class));
         stateStore.init();
@@ -98,7 +112,8 @@ public class IndexerServiceTest extends TestBase {
     private IndexerService createIndexer(EthereumConfig ethConfig) {
         return new IndexerService(rpc, new EthereumMapper(), blockProvider,
                 transactionProvider, logProvider, transferProvider,
-                reorganizationProvider, stateStore, ethConfig);
+                reorganizationProvider, stateStore, ethConfig,
+                addressProvider, tokenProvider, anomalyProvider);
     }
 
     @Test
@@ -148,7 +163,17 @@ public class IndexerServiceTest extends TestBase {
         assertEquals(ADDRESS_TO, transfer.getToAddress());
         assertEquals(ADDRESS_CONTRACT, transfer.getContractAddress());
         assertEquals(0, BigDecimal.TEN.compareTo(transfer.getAmount()));
-        assertEquals(null, transfer.getTokenId());
+        assertNotNull(transfer.getTokenId());
+        assertEquals(Long.valueOf(1L), transfer.getTokenId());
+        assertEquals(1L, tokenProvider.count());
+        assertEquals(ADDRESS_CONTRACT,
+                tokenProvider.findAll().get(0).getContractAddress());
+        assertTrue(addressProvider.existsBy("address", ADDRESS_CONTRACT));
+        assertEquals(Boolean.TRUE,
+                addressProvider.findOneBy("address", ADDRESS_CONTRACT).get().isContract());
+        assertTrue(addressProvider.existsBy("address", ADDRESS_FROM));
+        assertEquals(Boolean.FALSE,
+                addressProvider.findOneBy("address", ADDRESS_FROM).get().isContract());
 
         Optional<IndexerStatus> status = stateStore.load();
         assertTrue(status.isPresent());
@@ -544,6 +569,55 @@ public class IndexerServiceTest extends TestBase {
     }
 
     @Test
+    public void testErc721TransferIsIndexed() throws Exception {
+        String tokenContract = "0x" + "1".repeat(40);
+        rpc.putBlock(block(1, "0xb1", "0xgenesis", 1_700_000_000L, "0xtx1"));
+        rpc.putReceipt(receipt("0xtx1", true,
+                erc721TransferLog("0xtx1", tokenContract, 42L)));
+
+        IndexingResult result = indexer.sync(1, 1);
+
+        assertTrue(result.isSuccess());
+        assertEquals(1, result.getTokenTransfersSaved());
+        TokenTransfer transfer = transferProvider.findAll().get(0);
+        assertEquals(ADDRESS_FROM, transfer.getFromAddress());
+        assertEquals(ADDRESS_TO, transfer.getToAddress());
+        assertEquals(tokenContract, transfer.getContractAddress());
+        assertEquals(0, BigDecimal.ONE.compareTo(transfer.getAmount()));
+        assertNotNull(transfer.getTokenId());
+        assertEquals(1L, tokenProvider.count());
+        assertEquals(tokenContract, tokenProvider.findAll().get(0).getContractAddress());
+    }
+
+    @Test
+    public void testReorgCleansOrphanTokenAndAnomalies() throws Exception {
+        String tokenContract = "0x" + "9".repeat(40);
+        rpc.putBlock(block(1, "0xb1", "0xgenesis", 1_700_000_000L, "0xtx1"));
+        rpc.putReceipt(receipt("0xtx1", true,
+                transferLog("0xtx1", tokenContract, 10)));
+        anomalyProvider.saveRecord(new Anomaly(EntityType.TRANSACTION, "0xtx1",
+                AnomalyType.SUSPICIOUS_VOLUME, "tx anomaly"));
+        anomalyProvider.saveRecord(new Anomaly(EntityType.ADDRESS, ADDRESS_FROM,
+                AnomalyType.HIGH_FREQUENCY, "address anomaly"));
+        assertTrue(indexer.sync(1, 1).isSuccess());
+        assertEquals(1L, tokenProvider.count());
+        assertEquals(2L, anomalyProvider.count());
+
+        rpc.putBlock(block(1, "0xb1n", "0xgenesis", 1_700_000_010L, "0xtx1"));
+        rpc.putReceipt(receipt("0xtx1", true));
+
+        IndexingResult result = indexer.syncFromLast();
+
+        assertTrue(result.isSuccess());
+        assertEquals(1, result.getBlocksRolledBack());
+        assertEquals(0L, tokenProvider.count());
+        assertEquals(0L, anomalyProvider.count());
+        assertEquals(1L, blockProvider.count());
+        assertEquals("0xb1n", blockProvider.findAll().get(0).getBlockHash());
+        assertFalse(transferProvider.existsBy("contractAddress", tokenContract));
+    }
+
+    @Test
     public void testIndexingResultGetters() {
         IndexingResult result = new IndexingResult(false, "oops", 1L, 2L, 3L,
                 4, 5, 6, 7, 8, 9);
@@ -591,6 +665,20 @@ public class IndexerServiceTest extends TestBase {
             logArray.add(log);
         }
         return receipt;
+    }
+
+    private JsonNode erc721TransferLog(String txHash, String contractAddress, long tokenId) {
+        ObjectNode log = JSON.createObjectNode();
+        log.put("transactionHash", txHash);
+        log.put("address", contractAddress);
+        ArrayNode topics = log.putArray("topics");
+        topics.add(EthereumMapper.ERC20_TRANSFER_TOPIC);
+        topics.add("0x" + "0".repeat(24) + ADDRESS_FROM.substring(2));
+        topics.add("0x" + "0".repeat(24) + ADDRESS_TO.substring(2));
+        topics.add("0x" + "0".repeat(64 - Long.toHexString(tokenId).length())
+                + Long.toHexString(tokenId));
+        log.put("data", "0x");
+        return log;
     }
 
     private JsonNode rawLog(String txHash, String contractAddress, String data) {

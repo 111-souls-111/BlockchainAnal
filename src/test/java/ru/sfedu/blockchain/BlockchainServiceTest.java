@@ -488,6 +488,50 @@ public class BlockchainServiceTest extends TestBase {
     }
 
     @Test
+    public void testGetAddressSummaryTokenOnlyPositive() {
+        tokenTransferProvider.saveRecord(new TokenTransfer(HASH_TX_1, 1L, TOKEN_ADDR,
+                ADDR_A, ADDR_B, new BigDecimal("2")));
+
+        OperationResult<AddressSummary> result = service.getAddressSummary(ADDR_A);
+
+        assertTrue(result.isSuccess());
+        AddressSummary summary = result.getData().get();
+        assertEquals(ADDR_A, summary.getAddress());
+        assertEquals(0L, summary.getTransactionCount());
+        assertEquals(1L, summary.getTokenTransferCount());
+        assertFalse(summary.isContract());
+    }
+
+    @Test
+    public void testGetAddressSummaryContractByTransferPositive() {
+        tokenTransferProvider.saveRecord(new TokenTransfer(HASH_TX_1, 1L, TOKEN_ADDR,
+                ADDR_A, ADDR_B, new BigDecimal("2")));
+
+        OperationResult<AddressSummary> result = service.getAddressSummary(TOKEN_ADDR);
+
+        assertTrue(result.isSuccess());
+        AddressSummary summary = result.getData().get();
+        assertTrue(summary.isContract());
+        assertEquals(1L, summary.getTokenTransferCount());
+    }
+
+    @Test
+    public void testGetTopAddressesIncludesTokenTransfersPositive() {
+        tokenTransferProvider.saveRecord(new TokenTransfer(HASH_TX_1, 1L, TOKEN_ADDR,
+                ADDR_A, ADDR_B, new BigDecimal("2")));
+
+        OperationResult<List<AddressSummary>> result = service.getTopAddresses(3);
+
+        assertTrue(result.isSuccess());
+        assertEquals(3, result.getData().get().size());
+        List<AddressSummary> summaries = result.getData().get();
+        assertTrue(summaries.stream().anyMatch(item -> ADDR_A.equals(item.getAddress())
+                && item.getTokenTransferCount() == 1L));
+        assertTrue(summaries.stream().anyMatch(item -> TOKEN_ADDR.equals(item.getAddress())
+                && item.isContract()));
+    }
+
+    @Test
     public void testGetTopAddressesPositive() {
         transactionProvider.saveRecord(transaction(HASH_TX_1, ADDR_A, ADDR_B,
                 new BigDecimal("10"), LocalDateTime.of(2026, 1, 1, 10, 0), 1L));
