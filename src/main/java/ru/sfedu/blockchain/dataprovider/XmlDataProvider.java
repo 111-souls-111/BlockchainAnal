@@ -70,7 +70,7 @@ public class XmlDataProvider<T extends BaseEntity> extends AbstractFileDataProvi
             log.debug("XmlDataProvider[5]: read records = " + (records != null ? records.size() : 0));
             return records != null ? records : new ArrayList<>();
         } catch (IOException ex) {
-            log.error("XmlDataProvider[6]: error reading " + file + ": " + ex.getMessage());
+            log.error("XmlDataProvider[6]: error reading " + file, ex);
             throw new DataProviderException("Cannot read XML data source: " + file, ex);
         }
     }
@@ -82,14 +82,20 @@ public class XmlDataProvider<T extends BaseEntity> extends AbstractFileDataProvi
      */
     @Override
     protected void writeAll(List<T> records) {
+        Path tempFile = null;
         try {
+            tempFile = createTempFile();
             mapper.writerFor(listType)
                     .with(SerializationFeature.INDENT_OUTPUT)
-                    .writeValue(file.toFile(), records);
+                    .writeValue(tempFile.toFile(), records);
+            replaceFile(tempFile);
+            tempFile = null;
             log.debug("XmlDataProvider[7]: wrote records = " + records.size());
-        } catch (IOException ex) {
-            log.error("XmlDataProvider[8]: error writing " + file + ": " + ex.getMessage());
+        } catch (IOException | RuntimeException ex) {
+            log.error("XmlDataProvider[8]: error writing " + file, ex);
             throw new DataProviderException("Cannot write XML data source: " + file, ex);
+        } finally {
+            deleteTempFileQuietly(tempFile);
         }
     }
 }

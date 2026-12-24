@@ -19,6 +19,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
@@ -58,7 +59,8 @@ public class CsvDataProvider<T extends BaseEntity> extends AbstractFileDataProvi
             }
             return result;
         } catch (IntrospectionException ex) {
-            log.error("CsvDataProvider[2]: error - " + ex.getMessage());
+            log.error("CsvDataProvider[2]: error - cannot read properties of "
+                    + entityClass.getSimpleName(), ex);
             throw new DataProviderException("Cannot read properties of " + entityClass.getSimpleName(), ex);
         }
     }
@@ -99,7 +101,7 @@ public class CsvDataProvider<T extends BaseEntity> extends AbstractFileDataProvi
             log.debug("CsvDataProvider[6]: read records = " + records.size());
             return records;
         } catch (IOException | CsvValidationException | ReflectiveOperationException ex) {
-            log.error("CsvDataProvider[7]: error reading " + file + ": " + ex.getMessage());
+            log.error("CsvDataProvider[7]: error reading " + file, ex);
             throw new DataProviderException("Cannot read CSV data source: " + file, ex);
         }
     }
@@ -111,15 +113,23 @@ public class CsvDataProvider<T extends BaseEntity> extends AbstractFileDataProvi
      */
     @Override
     protected void writeAll(List<T> records) {
-        try (Writer writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8);
-             CSVWriter csvWriter = new CSVWriter(writer)) {
-            csvWriter.writeNext(columns.toArray(new String[0]));
-            for (T record : records) {
-                csvWriter.writeNext(toRow(record));
+        Path tempFile = null;
+        try {
+            tempFile = createTempFile();
+            try (Writer writer = Files.newBufferedWriter(tempFile, StandardCharsets.UTF_8);
+                 CSVWriter csvWriter = new CSVWriter(writer)) {
+                csvWriter.writeNext(columns.toArray(new String[0]));
+                for (T record : records) {
+                    csvWriter.writeNext(toRow(record));
+                }
             }
-        } catch (IOException | ReflectiveOperationException ex) {
-            log.error("CsvDataProvider[8]: error writing " + file + ": " + ex.getMessage());
+            replaceFile(tempFile);
+            tempFile = null;
+        } catch (IOException | ReflectiveOperationException | RuntimeException ex) {
+            log.error("CsvDataProvider[8]: error writing " + file, ex);
             throw new DataProviderException("Cannot write CSV data source: " + file, ex);
+        } finally {
+            deleteTempFileQuietly(tempFile);
         }
         log.debug("CsvDataProvider[9]: wrote records = " + records.size());
     }
@@ -174,7 +184,14 @@ public class CsvDataProvider<T extends BaseEntity> extends AbstractFileDataProvi
                 return Optional.of(Integer.valueOf(value));
             }
             if (type == Boolean.class || type == boolean.class) {
-                return Optional.of(Boolean.valueOf(value));
+                String normalized = value.trim().toLowerCase(Locale.ROOT);
+                if ("true".equals(normalized)) {
+                    return Optional.of(Boolean.TRUE);
+                }
+                if ("false".equals(normalized)) {
+                    return Optional.of(Boolean.FALSE);
+                }
+                throw new IllegalArgumentException("Expected true or false");
             }
             if (type == BigDecimal.class) {
                 return Optional.of(new BigDecimal(value));
@@ -185,12 +202,14 @@ public class CsvDataProvider<T extends BaseEntity> extends AbstractFileDataProvi
             if (type.isEnum()) {
                 return Optional.of(Enum.valueOf((Class<? extends Enum>) type, value));
             }
+            log.error("CsvDataProvider[10]: error - unsupported CSV field type: "
+                    + type.getName());
             throw new DataProviderException("Unsupported CSV field type: " + type.getName());
         } catch (DataProviderException ex) {
             throw ex;
         } catch (RuntimeException ex) {
-            log.error("CsvDataProvider[10]: error converting '" + value + "' to "
-                    + type.getSimpleName() + ": " + ex.getMessage());
+            log.error("CsvDataProvider[11]: error converting '" + value + "' to "
+                    + type.getSimpleName(), ex);
             throw new DataProviderException("Invalid CSV value '" + value + "' for "
                     + type.getSimpleName(), ex);
         }
