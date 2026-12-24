@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 
@@ -162,9 +163,9 @@ public class AnomalyDetector implements AutoCloseable {
     }
 
     /**
-     * Выполняет все проверки аномалий и сохраняет новые аномалии в источник данных.
+     * Выполняет все проверки аномалий, сохраняет новые аномалии и обновляет описания существующих.
      *
-     * @return результат операции со списком новых сохранённых аномалий.
+     * @return результат операции со списком новых и обновлённых аномалий.
      */
     public OperationResult<List<Anomaly>> detectAndSave() {
         log.info("detectAndSave[1]: started.");
@@ -178,18 +179,28 @@ public class AnomalyDetector implements AutoCloseable {
             for (Anomaly anomaly : anomalyProvider.findAll()) {
                 existing.putIfAbsent(anomalyKey(anomaly), anomaly);
             }
-            List<Anomaly> saved = new ArrayList<>();
+            List<Anomaly> result = new ArrayList<>();
+            int created = 0;
+            int updated = 0;
             for (Anomaly anomaly : detected) {
                 String key = anomalyKey(anomaly);
-                if (existing.containsKey(key)) {
-                    continue;
+                Anomaly stored = existing.get(key);
+                if (stored == null) {
+                    anomalyProvider.saveRecord(anomaly);
+                    existing.put(key, anomaly);
+                    result.add(anomaly);
+                    created++;
+                } else if (!Objects.equals(stored.getDescription(), anomaly.getDescription())) {
+                    stored.setDescription(anomaly.getDescription());
+                    Anomaly saved = anomalyProvider.saveRecord(stored);
+                    existing.put(key, saved);
+                    result.add(saved);
+                    updated++;
                 }
-                anomalyProvider.saveRecord(anomaly);
-                existing.put(key, anomaly);
-                saved.add(anomaly);
             }
-            log.info("detectAndSave[2]: saved anomalies=" + saved.size());
-            return OperationResult.success(saved, "Anomalies saved: " + saved.size());
+            log.info("detectAndSave[2]: created anomalies=" + created + ", updated=" + updated);
+            return OperationResult.success(result,
+                    "Anomalies saved: " + created + ", updated: " + updated);
         } catch (RuntimeException ex) {
             log.error("detectAndSave[3]: error - " + ex.getMessage());
             return OperationResult.error("Cannot save anomalies: " + ex.getMessage());

@@ -590,7 +590,7 @@ public class App {
             case "logs":
                 return serviceLogs(arguments);
             case "anomalies":
-                return report(service().getAnomalies()) ? EXIT_SUCCESS : EXIT_FAILURE;
+                return serviceAnomalies(arguments);
             case "reorgs":
                 return report(service().getReorganizations()) ? EXIT_SUCCESS : EXIT_FAILURE;
             case "speed":
@@ -752,6 +752,13 @@ public class App {
     private int serviceLogs(CliArguments arguments) {
         String contract = requireAddress(arguments.require("contract"), "contract");
         return report(service().getLogsByContract(contract)) ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+
+    private int serviceAnomalies(CliArguments arguments) {
+        if (arguments.flag("detect")) {
+            return report(service().detectAnomalies()) ? EXIT_SUCCESS : EXIT_FAILURE;
+        }
+        return report(service().getAnomalies()) ? EXIT_SUCCESS : EXIT_FAILURE;
     }
 
     private int serviceSpeed(CliArguments arguments) {
@@ -950,6 +957,7 @@ public class App {
                 + "  --top <n>          Limit for top addresses\n"
                 + "  --hash <hash>      Block or transaction hash\n"
                 + "  --contract <addr>  Contract address\n"
+                + "  --detect           Run anomaly detection and save results (service anomalies)\n"
                 + "  --format, -f <table|json>\n"
                 + "                     Output format (default: table)\n"
                 + "  --verbose, -v      Show DEBUG messages in console (also written to logs/app.log)\n"

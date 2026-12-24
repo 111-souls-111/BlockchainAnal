@@ -240,6 +240,32 @@ public class AnomalyDetectorTest extends TestBase {
     }
 
     @Test
+    public void testDetectAndSaveUpdatesDescriptionWhenThresholdChanges() {
+        LocalDateTime time = LocalDateTime.of(2026, 1, 1, 10, 0);
+        saveTransaction(1, ADDR_A, ADDR_B, "150", time);
+
+        OperationResult<List<Anomaly>> first = detector.detectAndSave();
+        assertTrue(first.isSuccess());
+        assertEquals(1, first.getData().get().size());
+        assertTrue(first.getData().get().get(0).getDescription().contains("threshold 100"));
+
+        config.setAnomalySuspiciousVolumeThreshold(new BigDecimal("120"));
+        OperationResult<List<Anomaly>> second = detector.detectAndSave();
+        assertTrue(second.isSuccess());
+        assertEquals(1, second.getData().get().size());
+        assertEquals(1L, anomalyProvider.count());
+        Anomaly stored = anomalyProvider.findAll().get(0);
+        assertTrue(stored.getDescription().contains("150"));
+        assertTrue(stored.getDescription().contains("threshold 120"));
+        assertFalse(stored.getDescription().contains("threshold 100"));
+
+        OperationResult<List<Anomaly>> third = detector.detectAndSave();
+        assertTrue(third.isSuccess());
+        assertTrue(third.getData().get().isEmpty());
+        assertEquals(1L, anomalyProvider.count());
+    }
+
+    @Test
     public void testDetectAndSaveNegative() {
         saveTransaction(1, ADDR_A, MIXER, "500", LocalDateTime.of(2026, 1, 1, 10, 0));
         anomalyProvider.close();

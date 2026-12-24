@@ -652,6 +652,46 @@ public class BlockchainServiceTest extends TestBase {
     }
 
     @Test
+    public void testDetectAnomaliesPositive() {
+        config.setAnomalySuspiciousVolumeThreshold(new BigDecimal("10"));
+        transactionProvider.saveRecord(transaction(HASH_TX_1, ADDR_A, ADDR_B,
+                new BigDecimal("20"), LocalDateTime.of(2026, 1, 1, 10, 0), 1L));
+
+        OperationResult<List<Anomaly>> result = service.detectAnomalies();
+
+        assertTrue(result.isSuccess());
+        assertEquals(1, result.getData().get().size());
+        assertEquals(AnomalyType.SUSPICIOUS_VOLUME, result.getData().get().get(0).getAnomalyType());
+        assertEquals(1L, anomalyProvider.count());
+    }
+
+    @Test
+    public void testDetectAnomaliesNegative() {
+        anomalyProvider.close();
+
+        OperationResult<List<Anomaly>> result = service.detectAnomalies();
+
+        assertFalse(result.isSuccess());
+        assertEquals(OperationResult.ResultStatus.ERROR, result.getStatus());
+    }
+
+    @Test
+    public void testSyncAutoDetectsAnomaliesPositive() {
+        config.setAnomalySuspiciousVolumeThreshold(new BigDecimal("10"));
+        rpc.putBlock(block(1L, HASH_BLOCK_1, "0x" + "0".repeat(64),
+                1_700_000_000L, HASH_TX_1));
+        rpc.putReceipt(receipt(HASH_TX_1, true));
+
+        OperationResult<IndexingResult> result = service.sync(new BlockRange(1L, 1L));
+
+        assertTrue(result.isSuccess());
+        assertEquals(1L, anomalyProvider.count());
+        Anomaly anomaly = anomalyProvider.findAll().get(0);
+        assertEquals(HASH_TX_1, anomaly.getEntityId());
+        assertEquals(AnomalyType.SUSPICIOUS_VOLUME, anomaly.getAnomalyType());
+    }
+
+    @Test
     public void testGetReorganizationsPositive() {
         reorganizationProvider.saveRecord(new Reorganization(5L, HASH_BLOCK_1, HASH_BLOCK_5));
 

@@ -2,6 +2,7 @@ package ru.sfedu.blockchain.service;
 
 import org.apache.log4j.Logger;
 import ru.sfedu.blockchain.OperationResult;
+import ru.sfedu.blockchain.anomaly.AnomalyDetector;
 import ru.sfedu.blockchain.beans.Address;
 import ru.sfedu.blockchain.beans.Anomaly;
 import ru.sfedu.blockchain.beans.Block;
@@ -59,6 +60,7 @@ public class BlockchainService implements IBlockchainService {
     private final IndexerService indexer;
     private final IEthereumRpcClient rpcClient;
     private final EthereumConfig config;
+    private final AnomalyDetector anomalyDetector;
 
     /**
      * Создаёт экземпляр класса BlockchainService с заданными значениями полей.
@@ -100,6 +102,7 @@ public class BlockchainService implements IBlockchainService {
         this.indexer = require("Indexer service", indexer);
         this.rpcClient = require("Ethereum rpc client", rpcClient);
         this.config = require("Ethereum config", config);
+        this.anomalyDetector = new AnomalyDetector(transactionProvider, anomalyProvider, config);
         log.debug("BlockchainService[1]: created.");
     }
 
@@ -190,6 +193,7 @@ public class BlockchainService implements IBlockchainService {
                 log.error("sync[3]: indexing failed: " + result.getMessage());
                 return OperationResult.error(result.getMessage());
             }
+            detectAnomaliesAfterSync(result);
             log.info("sync[4]: " + result);
             return OperationResult.success(result, result.getMessage());
         } catch (RuntimeException ex) {
@@ -212,6 +216,7 @@ public class BlockchainService implements IBlockchainService {
                 log.error("syncFromLast[2]: indexing failed: " + result.getMessage());
                 return OperationResult.error(result.getMessage());
             }
+            detectAnomaliesAfterSync(result);
             log.info("syncFromLast[3]: " + result);
             return OperationResult.success(result, result.getMessage());
         } catch (RuntimeException ex) {
@@ -671,6 +676,43 @@ public class BlockchainService implements IBlockchainService {
         } catch (RuntimeException ex) {
             log.error("getAnomalies[2]: error - " + ex.getMessage());
             return OperationResult.error("Cannot load anomalies: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * Запускает анализ аномалий по сохранённым транзакциям и сохраняет новые или изменённые аномалии.
+     *
+     * @return результат операции со списком сохранённых и обновлённых аномалий.
+     */
+    @Override
+    public OperationResult<List<Anomaly>> detectAnomalies() {
+        log.info("detectAnomalies[1]: started.");
+        try {
+            OperationResult<List<Anomaly>> result = anomalyDetector.detectAndSave();
+            if (!result.isSuccess()) {
+                log.error("detectAnomalies[2]: error - " + result.getMessage());
+                return result;
+            }
+            log.info("detectAnomalies[3]: " + result.getMessage());
+            return result;
+        } catch (RuntimeException ex) {
+            log.error("detectAnomalies[4]: error - " + ex.getMessage());
+            return OperationResult.error("Cannot detect anomalies: " + ex.getMessage());
+        }
+    }
+
+    private void detectAnomaliesAfterSync(IndexingResult result) {
+        try {
+            OperationResult<List<Anomaly>> detection = anomalyDetector.detectAndSave();
+            if (detection.isSuccess()) {
+                log.info("detectAnomaliesAfterSync[1]: " + detection.getMessage()
+                        + " after sync of " + result.getBlocksProcessed() + " blocks");
+            } else {
+                log.warn("detectAnomaliesAfterSync[2]: detection failed after sync: "
+                        + detection.getMessage());
+            }
+        } catch (RuntimeException ex) {
+            log.warn("detectAnomaliesAfterSync[3]: detection failed after sync: " + ex.getMessage());
         }
     }
 
