@@ -509,6 +509,8 @@ public class IndexerService implements AutoCloseable {
             }
         }
 
+        List<LogEvent> logEvents = mapper.mapLogs(logs);
+        List<TokenTransfer> tokenTransfers = mapper.mapTokenTransfers(logs);
         Set<String> newTxHashes = new HashSet<>();
         for (Transaction transaction : transactions) {
             if (transaction.getTxHash() != null) {
@@ -516,28 +518,53 @@ public class IndexerService implements AutoCloseable {
             }
         }
         Map<String, Boolean> affectedAddresses = new LinkedHashMap<>();
+        Set<String> touchedContracts = new LinkedHashSet<>();
         for (Transaction existing : transactionProvider.findBy("blockNumber", blockNumber)) {
             if (existing.getTxHash() == null || !newTxHashes.contains(existing.getTxHash())) {
                 trackAddress(affectedAddresses, existing.getFromAddress(), false);
                 trackAddress(affectedAddresses, existing.getToAddress(), false);
+                collectTransactionReferences(existing.getTxHash(), affectedAddresses,
+                        touchedContracts);
                 deleteLogsAndTransfers(existing.getTxHash());
                 deleteAnomaliesForEntity(existing.getTxHash());
                 transactionProvider.deleteRecord(existing);
             }
         }
 
+        saveOrUpdateBlock(block);
         for (Transaction transaction : transactions) {
+            ensureAddress(affectedAddresses, transaction.getFromAddress(), false);
+            ensureAddress(affectedAddresses, transaction.getToAddress(), false);
+        }
+        for (LogEvent event : logEvents) {
+            ensureAddress(affectedAddresses, event.getContractAddress(), true);
+        }
+        for (TokenTransfer transfer : tokenTransfers) {
+            ensureAddress(affectedAddresses, transfer.getFromAddress(), false);
+            ensureAddress(affectedAddresses, transfer.getToAddress(), false);
+            ensureAddress(affectedAddresses, transfer.getContractAddress(), true);
+        }
+
+        for (Transaction transaction : transactions) {
+            Optional<Transaction> previous =
+                    transactionProvider.findOneBy("txHash", transaction.getTxHash());
+            if (previous.isPresent()) {
+                trackAddress(affectedAddresses, previous.get().getFromAddress(), false);
+                trackAddress(affectedAddresses, previous.get().getToAddress(), false);
+                collectTransactionReferences(previous.get().getTxHash(), affectedAddresses,
+                        touchedContracts);
+            }
             deleteLogsAndTransfers(transaction.getTxHash());
             saveOrUpdateTransaction(transaction);
             trackAddress(affectedAddresses, transaction.getFromAddress(), false);
             trackAddress(affectedAddresses, transaction.getToAddress(), false);
             accumulator.transactionsSaved++;
         }
-        for (LogEvent event : mapper.mapLogs(logs)) {
+        for (LogEvent event : logEvents) {
             logProvider.saveRecord(event);
             accumulator.logsSaved++;
         }
-        for (TokenTransfer transfer : mapper.mapTokenTransfers(logs)) {
+        for (TokenTransfer transfer : tokenTransfers) {
             transfer.setTokenId(resolveTokenId(transfer.getContractAddress()));
             tokenTransferProvider.saveRecord(transfer);
             trackAddress(affectedAddresses, transfer.getFromAddress(), false);
@@ -545,7 +572,7 @@ public class IndexerService implements AutoCloseable {
             trackAddress(affectedAddresses, transfer.getContractAddress(), true);
             accumulator.tokenTransfersSaved++;
         }
-        saveOrUpdateBlock(block);
+        cleanupTokens(touchedContracts);
         if (addressProvider != null) {
             for (Map.Entry<String, Boolean> entry : affectedAddresses.entrySet()) {
                 refreshAddress(entry.getKey(), block.getTimestamp(),
@@ -587,20 +614,15 @@ public class IndexerService implements AutoCloseable {
 
     private void processOrphans(List<OrphanBlock> orphans, SyncAccumulator accumulator) {
         orphans.sort(Comparator.comparing(orphan -> orphan.block.getBlockNumber()));
-        Set<String> affectedAddresses = new LinkedHashSet<>();
+        Map<String, Boolean> affectedAddresses = new LinkedHashMap<>();
         Set<String> touchedContracts = new LinkedHashSet<>();
         for (OrphanBlock orphan : orphans) {
             Long blockNumber = orphan.block.getBlockNumber();
             for (Transaction transaction : transactionProvider.findBy("blockNumber", blockNumber)) {
                 String txHash = transaction.getTxHash();
-                addIfPresent(affectedAddresses, transaction.getFromAddress());
-                addIfPresent(affectedAddresses, transaction.getToAddress());
-                for (TokenTransfer transfer : tokenTransferProvider.findBy("txHash", txHash)) {
-                    addIfPresent(affectedAddresses, transfer.getFromAddress());
-                    addIfPresent(affectedAddresses, transfer.getToAddress());
-                    addIfPresent(affectedAddresses, transfer.getContractAddress());
-                    addIfPresent(touchedContracts, transfer.getContractAddress());
-                }
+                trackAddress(affectedAddresses, transaction.getFromAddress(), false);
+                trackAddress(affectedAddresses, transaction.getToAddress(), false);
+                collectTransactionReferences(txHash, affectedAddresses, touchedContracts);
                 deleteLogsAndTransfers(txHash);
                 deleteAnomaliesForEntity(txHash);
                 transactionProvider.deleteRecord(transaction);
@@ -615,10 +637,10 @@ public class IndexerService implements AutoCloseable {
                     + ", oldHash=" + orphan.block.getBlockHash() + ", newHash=" + newHash);
         }
         cleanupTokens(touchedContracts);
-        for (String address : affectedAddresses) {
-            deleteAnomaliesForEntity(address);
+        for (Map.Entry<String, Boolean> entry : affectedAddresses.entrySet()) {
+            deleteAnomaliesForEntity(entry.getKey());
             if (addressProvider != null) {
-                refreshAddress(address, null, false);
+                refreshAddress(entry.getKey(), null, Boolean.TRUE.equals(entry.getValue()));
             }
         }
     }
@@ -628,14 +650,55 @@ public class IndexerService implements AutoCloseable {
             return;
         }
         for (String contractAddress : contracts) {
+            if (contractAddress == null || contractAddress.isBlank()) {
+                continue;
+            }
             if (tokenTransferProvider.existsBy("contractAddress", contractAddress)) {
                 continue;
             }
             Optional<Token> token = tokenProvider.findOneBy("contractAddress", contractAddress);
-            if (token.isPresent()) {
+            if (token.isPresent()
+                    && !tokenTransferProvider.existsBy("tokenId", token.get().getId())) {
                 tokenProvider.deleteRecord(token.get());
             }
         }
+    }
+
+    private void collectTransactionReferences(String txHash, Map<String, Boolean> addresses,
+                                              Set<String> contracts) {
+        if (txHash == null || txHash.isBlank()) {
+            return;
+        }
+        for (LogEvent event : logProvider.findBy("txHash", txHash)) {
+            trackAddress(addresses, event.getContractAddress(), true);
+            addIfPresent(contracts, event.getContractAddress());
+        }
+        for (TokenTransfer transfer : tokenTransferProvider.findBy("txHash", txHash)) {
+            trackAddress(addresses, transfer.getFromAddress(), false);
+            trackAddress(addresses, transfer.getToAddress(), false);
+            trackAddress(addresses, transfer.getContractAddress(), true);
+            addIfPresent(contracts, transfer.getContractAddress());
+        }
+    }
+
+    private void ensureAddress(Map<String, Boolean> addresses, String address, boolean contract) {
+        trackAddress(addresses, address, contract);
+        if (addressProvider == null || address == null || address.isBlank()) {
+            return;
+        }
+        Optional<Address> existing = addressProvider.findOneBy("address", address);
+        if (existing.isPresent()) {
+            if (contract && !Boolean.TRUE.equals(existing.get().isContract())) {
+                existing.get().setContract(true);
+                addressProvider.saveRecord(existing.get());
+            }
+            return;
+        }
+        Address stub = new Address(address, contract);
+        if (contract) {
+            stub.setContract(true);
+        }
+        addressProvider.saveRecord(stub);
     }
 
     private Long resolveTokenId(String contractAddress) {
@@ -676,7 +739,11 @@ public class IndexerService implements AutoCloseable {
         boolean hasTransfers = tokenTransferProvider.existsBy("fromAddress", address)
                 || tokenTransferProvider.existsBy("toAddress", address)
                 || tokenTransferProvider.existsBy("contractAddress", address);
-        if (outgoing.isEmpty() && incoming.isEmpty() && !hasTransfers) {
+        boolean hasLogs = logProvider.existsBy("contractAddress", address);
+        boolean hasToken = tokenProvider != null
+                && tokenProvider.existsBy("contractAddress", address);
+        if (outgoing.isEmpty() && incoming.isEmpty() && !hasTransfers
+                && !hasLogs && !hasToken) {
             if (existing.isPresent()) {
                 addressProvider.deleteRecord(existing.get());
             }
