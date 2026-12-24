@@ -3,7 +3,7 @@
 ## 0. Общее перед защитой
 
 - Основная ветка — `develop`; все исправления ЛР5–ЛР7 уже влиты через `--no-ff`.
-- Полный прогон: `mvn clean test` — **505 тестов, 0 падений, 1 пропуск**
+- Полный прогон: `mvn clean test` — **518 тестов, 0 падений, 1 пропуск**
   (`EthereumRpcIntegrationTest` включается флагом `-Dblockchain.eth.it=true`).
 - JavaDoc: `mvn javadoc:javadoc` → `target/reports/apidocs/index.html`.
 - Исполняемый JAR: `mvn clean package` → `target/blockchainAnal-1.0-SNAPSHOT.jar`.
@@ -14,6 +14,8 @@
 - CLI: `--provider csv|xml|db|eth|service|history`, `--command`, `--format table|json`,
   `--verbose`, `--history`; коды возврата `0` — успех, `1` — ошибка операции,
   `2` — неверные аргументы.
+- Где физически лежат данные для показа на защите (CSV/XML-файлы, таблицы
+  PostgreSQL/H2 в DBeaver, коллекция MongoDB): [DATA_LOCATIONS.md](DATA_LOCATIONS.md).
 
 ---
 
@@ -267,9 +269,11 @@ unit-тесты.
   - `DatabaseConfigTest` (18) — properties/yml/xml, JVM-переопределения,
     неверная платформа/URL;
   - `DatabaseProviderFactoryTest` (8) — фабрика, H2, ошибки конфигурации;
-  - `IndexerServiceTest` (20) — сквозная синхронизация, включая
+  - `IndexerServiceTest` (25) — сквозная синхронизация, включая
     `testSyncStoresLongLogData` (лог > 2048 символов сохраняется, статус
-    `SYNCING`).
+    `SYNCING`), проверку `eth_chainId`, пакетный `syncFromLast` с состоянием
+    `LAG`, защиту от ложного реорга, сохранение `Address`/`Token`, ERC-721 и
+    очистку при реорге.
 - Прогон:
   ```bash
   mvn -q -Dtest=JdbcDataProviderH2Test,JdbcQueryProviderH2Test,JdbcDataProviderPostgresTest,DatabaseConfigTest,DatabaseProviderFactoryTest,IndexerServiceTest test
