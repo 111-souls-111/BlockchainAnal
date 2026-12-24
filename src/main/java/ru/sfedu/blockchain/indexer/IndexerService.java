@@ -49,6 +49,7 @@ public class IndexerService implements AutoCloseable {
     private final Object lifecycleLock = new Object();
     private volatile boolean running;
     private volatile Thread worker;
+    private volatile boolean chainIdVerified;
 
     /**
      * Создаёт экземпляр класса IndexerService с заданными значениями полей.
@@ -162,8 +163,14 @@ public class IndexerService implements AutoCloseable {
             log.info("sync[4]: block range is empty.");
             return IndexingResult.empty(fromBlock, toBlock, currentLast, "Block range is empty");
         }
+        try {
+            verifyChainId();
+        } catch (RuntimeException ex) {
+            log.error("sync[5]: error - " + ex.getMessage());
+            return IndexingResult.failure(fromBlock, toBlock, currentLast, ex.getMessage());
+        }
         SyncAccumulator accumulator = new SyncAccumulator(currentLast);
-        return processRange(fromBlock, toBlock, accumulator);
+        return processRange(fromBlock, toBlock, accumulator, -1L);
     }
 
     /**
@@ -176,6 +183,7 @@ public class IndexerService implements AutoCloseable {
         SyncAccumulator accumulator = new SyncAccumulator(-1L);
         try {
             accumulator = new SyncAccumulator(stateStore.lastProcessedBlock(-1L));
+            verifyChainId();
             long chainHead = withRetry("eth_blockNumber", () -> rpcClient.getBlockNumber());
             if (chainHead < 0) {
                 throw new RpcException("Latest block number cannot be negative: " + chainHead);
@@ -186,8 +194,11 @@ public class IndexerService implements AutoCloseable {
                 if (storedTip.isPresent()) {
                     Optional<JsonNode> canonicalTip =
                             fetchBlock(accumulator.lastProcessedBlock, false);
-                    String canonicalHash = canonicalTip
-                            .map(node -> mapper.mapBlock(node).getBlockHash()).orElse(null);
+                    if (!canonicalTip.isPresent()) {
+                        throw new RpcException("Canonical block not found at height "
+                                + accumulator.lastProcessedBlock);
+                    }
+                    String canonicalHash = mapper.mapBlock(canonicalTip.get()).getBlockHash();
                     if (!Objects.equals(storedTip.get().getBlockHash(), canonicalHash)) {
                         long fork = rollbackToFork(accumulator.lastProcessedBlock, accumulator);
                         accumulator.lastProcessedBlock = fork;
@@ -202,7 +213,11 @@ public class IndexerService implements AutoCloseable {
                 log.info("syncFromLast[2]: no new blocks. start=" + start + ", chainHead=" + chainHead);
                 return result(true, start, chainHead, accumulator, "No new blocks to sync");
             }
-            return processRange(start, chainHead, accumulator);
+            long batchEnd = Math.min(chainHead,
+                    start + Math.max(1, config.getBatchSize()) - 1L);
+            log.debug("syncFromLast[5]: batch " + start + ".." + batchEnd
+                    + ", chainHead=" + chainHead);
+            return processRange(start, batchEnd, accumulator, chainHead);
         } catch (RuntimeException ex) {
             if (isStopRequested()) {
                 log.info("syncFromLast[3]: stopped: " + ex.getMessage());
@@ -298,6 +313,10 @@ public class IndexerService implements AutoCloseable {
                 if (!running) {
                     break;
                 }
+                if (result.isSuccess()
+                        && stateStore.state(IndexerState.SYNCING) == IndexerState.LAG) {
+                    continue;
+                }
                 try {
                     Thread.sleep(Math.max(1L, config.getPollIntervalMillis()));
                 } catch (InterruptedException ex) {
@@ -315,7 +334,8 @@ public class IndexerService implements AutoCloseable {
         }
     }
 
-    private IndexingResult processRange(long fromBlock, long toBlock, SyncAccumulator accumulator) {
+    private IndexingResult processRange(long fromBlock, long toBlock, SyncAccumulator accumulator,
+                                        long chainHead) {
         long next = fromBlock;
         int reorgEvents = 0;
         while (next <= toBlock) {
@@ -385,8 +405,14 @@ public class IndexerService implements AutoCloseable {
                         "Indexing failed at block " + current + ": " + ex.getMessage());
             }
         }
-        saveState(accumulator.lastProcessedBlock, IndexerState.SYNCING);
-        return result(true, fromBlock, toBlock, accumulator, "Sync completed");
+        boolean lagging = chainHead >= 0 && accumulator.lastProcessedBlock < chainHead;
+        IndexerState finalState = lagging ? IndexerState.LAG : IndexerState.SYNCING;
+        saveState(accumulator.lastProcessedBlock, finalState);
+        String message = lagging
+                ? "Sync completed (lagging): lastProcessedBlock="
+                + accumulator.lastProcessedBlock + ", chainHead=" + chainHead
+                : "Sync completed";
+        return result(true, fromBlock, toBlock, accumulator, message);
     }
 
     private void processBlock(long blockNumber, JsonNode blockNode, SyncAccumulator accumulator) {
@@ -471,9 +497,11 @@ public class IndexerService implements AutoCloseable {
                 return height;
             }
             Optional<JsonNode> canonicalNode = fetchBlock(height, false);
-            String canonicalHash = canonicalNode
-                    .map(node -> mapper.mapBlock(node).getBlockHash()).orElse(null);
-            if (canonicalHash != null && canonicalHash.equals(stored.get().getBlockHash())) {
+            if (!canonicalNode.isPresent()) {
+                throw new RpcException("Canonical block not found at height " + height);
+            }
+            String canonicalHash = mapper.mapBlock(canonicalNode.get()).getBlockHash();
+            if (canonicalHash.equals(stored.get().getBlockHash())) {
                 processOrphans(orphans, accumulator);
                 return height;
             }
@@ -564,6 +592,21 @@ public class IndexerService implements AutoCloseable {
             throw new RpcException(action + " failed");
         }
         throw last;
+    }
+
+    private void verifyChainId() {
+        if (chainIdVerified) {
+            return;
+        }
+        long actualChainId = withRetry("eth_chainId", () -> rpcClient.getChainId());
+        if (actualChainId != config.getChainId()) {
+            log.error("verifyChainId[1]: error - configured chain id " + config.getChainId()
+                    + " does not match node chain id " + actualChainId);
+            throw new RpcException("Ethereum chain id mismatch: configured "
+                    + config.getChainId() + ", node returned " + actualChainId);
+        }
+        chainIdVerified = true;
+        log.debug("verifyChainId[2]: chain id verified: " + actualChainId);
     }
 
     private void saveState(long lastProcessedBlock, IndexerState state) {
