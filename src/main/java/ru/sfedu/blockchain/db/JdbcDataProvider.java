@@ -149,11 +149,11 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
             log.debug("initDataSource[2]: table " + tableName + " is ready.");
         } catch (SQLException ex) {
             rollbackQuietly(manageTransaction);
-            log.error("initDataSource[3]: error - " + ex.getMessage());
+            log.error("initDataSource[3]: error - cannot create table " + tableName, ex);
             throw new DataProviderException("Cannot create table: " + tableName, ex);
         } catch (RuntimeException ex) {
             rollbackQuietly(manageTransaction);
-            log.error("initDataSource[4]: error - " + ex.getMessage());
+            log.error("initDataSource[4]: error - cannot initialize table " + tableName, ex);
             throw ex;
         } finally {
             restoreAutoCommit(manageTransaction);
@@ -167,7 +167,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
         try {
             connection.rollback();
         } catch (SQLException ex) {
-            log.error("rollbackQuietly[1]: error - " + ex.getMessage());
+            log.error("rollbackQuietly[1]: error - cannot rollback transaction", ex);
         }
     }
 
@@ -178,7 +178,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
         try {
             connection.setAutoCommit(true);
         } catch (SQLException ex) {
-            log.error("restoreAutoCommit[1]: error - " + ex.getMessage());
+            log.error("restoreAutoCommit[1]: error - cannot restore auto-commit", ex);
         }
     }
 
@@ -205,12 +205,13 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
                 updated = update(record) > 0;
                 if (!updated) {
                     insert(record);
+                    synchronizeIdentitySequence();
                 }
             }
             log.debug("saveRecord[4]: saved. id=" + record.getId() + ", updated=" + updated);
             return record;
         } catch (SQLException | ReflectiveOperationException ex) {
-            log.error("saveRecord[5]: error - " + ex.getMessage());
+            log.error("saveRecord[5]: error - cannot save record to table " + tableName, ex);
             throw new DataProviderException("Cannot save record to table: " + tableName, ex);
         }
     }
@@ -239,7 +240,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
             log.debug("deleteRecord[4]: removed=" + removed);
             return removed;
         } catch (SQLException ex) {
-            log.error("deleteRecord[5]: error - " + ex.getMessage());
+            log.error("deleteRecord[5]: error - cannot delete record from table " + tableName, ex);
             throw new DataProviderException("Cannot delete record from table: " + tableName, ex);
         }
     }
@@ -251,7 +252,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
      * @return Optional с найденной записью или пустой Optional, если запись не найдена.
      */
     @Override
-    public Optional<T> getRecordById(long id) {
+    public synchronized Optional<T> getRecordById(long id) {
         log.debug("getRecordById[1]: searching id=" + id);
         String sql = selectSql + " WHERE " + quote(ID_COLUMN) + " = ?";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -266,7 +267,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
                 return Optional.of(record);
             }
         } catch (SQLException | ReflectiveOperationException ex) {
-            log.error("getRecordById[4]: error - " + ex.getMessage());
+            log.error("getRecordById[4]: error - cannot read record from table " + tableName, ex);
             throw new DataProviderException("Cannot read record from table: " + tableName, ex);
         }
     }
@@ -277,7 +278,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
      * @return список всех записей.
      */
     @Override
-    public List<T> findAll() {
+    public synchronized List<T> findAll() {
         log.debug("findAll[1]: reading all records from " + tableName);
         String sql = selectSql + " ORDER BY " + quote(ID_COLUMN);
         try (PreparedStatement statement = connection.prepareStatement(sql);
@@ -289,7 +290,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
             log.debug("findAll[2]: records = " + records.size());
             return records;
         } catch (SQLException | ReflectiveOperationException ex) {
-            log.error("findAll[3]: error - " + ex.getMessage());
+            log.error("findAll[3]: error - cannot read records from table " + tableName, ex);
             throw new DataProviderException("Cannot read records from table: " + tableName, ex);
         }
     }
@@ -430,7 +431,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
             log.debug("max[2]: result = " + result);
             return Optional.ofNullable(result);
         } catch (SQLException ex) {
-            log.error("max[3]: error - " + ex.getMessage());
+            log.error("max[3]: error - cannot find max " + resolved + " in table " + tableName, ex);
             throw new DataProviderException("Cannot find max " + resolved + " in table: " + tableName, ex);
         }
     }
@@ -439,7 +440,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
      * Закрывает соединение с базой данных, если провайдер является его владельцем.
      */
     @Override
-    public void close() {
+    public synchronized void close() {
         if (!ownsConnection) {
             log.debug("close[1]: connection is external, not closing.");
             return;
@@ -448,7 +449,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
             connection.close();
             log.debug("close[2]: connection closed.");
         } catch (SQLException ex) {
-            log.error("close[3]: error - " + ex.getMessage());
+            log.error("close[3]: error - cannot close database connection", ex);
             throw new DataProviderException("Cannot close database connection", ex);
         }
     }
@@ -530,7 +531,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
                 return records;
             }
         } catch (SQLException | ReflectiveOperationException ex) {
-            log.error("queryList[1]: error - " + ex.getMessage());
+            log.error("queryList[1]: error - cannot execute query on table " + tableName, ex);
             throw new DataProviderException("Cannot execute query on table: " + tableName, ex);
         }
     }
@@ -542,7 +543,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
                 return resultSet.next();
             }
         } catch (SQLException ex) {
-            log.error("exists[1]: error - " + ex.getMessage());
+            log.error("exists[1]: error - cannot check record existence in table " + tableName, ex);
             throw new DataProviderException("Cannot check record existence in table: " + tableName, ex);
         }
     }
@@ -557,7 +558,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
                 return resultSet.getLong(1);
             }
         } catch (SQLException ex) {
-            log.error("queryCount[1]: error - " + ex.getMessage());
+            log.error("queryCount[1]: error - cannot count records in table " + tableName, ex);
             throw new DataProviderException("Cannot count records in table: " + tableName, ex);
         }
     }
@@ -566,6 +567,61 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
         for (int i = 0; i < params.size(); i++) {
             bind(statement, i + 1, params.get(i));
         }
+    }
+
+    private void synchronizeIdentitySequence() throws SQLException {
+        String product = connection.getMetaData().getDatabaseProductName();
+        if (product == null) {
+            return;
+        }
+        String normalized = product.toLowerCase(Locale.ROOT);
+        if (normalized.contains("postgresql")) {
+            synchronizePostgresIdentitySequence();
+        } else if (normalized.contains("h2")) {
+            synchronizeH2IdentitySequence();
+        }
+    }
+
+    private void synchronizePostgresIdentitySequence() throws SQLException {
+        String sequenceName;
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT pg_get_serial_sequence(?, ?)")) {
+            statement.setString(1, quote(tableName));
+            statement.setString(2, ID_COLUMN);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                sequenceName = resultSet.next() ? resultSet.getString(1) : null;
+            }
+        }
+        if (sequenceName == null) {
+            log.debug("synchronizePostgresIdentitySequence[1]: sequence not found for table "
+                    + tableName);
+            return;
+        }
+        String sql = "SELECT setval(?::regclass, GREATEST("
+                + "COALESCE((SELECT MAX(" + quote(ID_COLUMN) + ") FROM " + quote(tableName)
+                + "), 1), COALESCE(pg_sequence_last_value(?::regclass), 1)), true)";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, sequenceName);
+            statement.setString(2, sequenceName);
+            statement.executeQuery();
+        }
+        log.debug("synchronizePostgresIdentitySequence[2]: sequence synchronized: "
+                + sequenceName);
+    }
+
+    private void synchronizeH2IdentitySequence() throws SQLException {
+        long nextId;
+        try (Statement statement = connection.createStatement();
+             ResultSet resultSet = statement.executeQuery("SELECT COALESCE(MAX("
+                     + quote(ID_COLUMN) + "), 0) FROM " + quote(tableName))) {
+            resultSet.next();
+            nextId = resultSet.getLong(1) + 1L;
+        }
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("ALTER TABLE " + quote(tableName) + " ALTER COLUMN "
+                    + quote(ID_COLUMN) + " RESTART WITH " + nextId);
+        }
+        log.debug("synchronizeH2IdentitySequence[1]: identity restarted with " + nextId);
     }
 
     private void insert(T record) throws SQLException, ReflectiveOperationException {
@@ -681,7 +737,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
             }
             return result;
         } catch (IntrospectionException ex) {
-            log.error("loadProperties[1]: error - " + ex.getMessage());
+            log.error("loadProperties[1]: error - cannot read properties of " + type.getSimpleName(), ex);
             throw new DataProviderException("Cannot read properties of " + type.getSimpleName(), ex);
         }
     }
