@@ -173,6 +173,32 @@ public class JdbcDataProviderPostgresTest extends TestBase {
     }
 
     @Test
+    public void testGeneratedIdAfterExplicitFirstIdDoesNotConflict() {
+        Block explicit = createBlock();
+        explicit.setId(1L);
+        provider.saveRecord(explicit);
+        Block generated = createSecondBlock();
+        generated.setId(null);
+
+        provider.saveRecord(generated);
+
+        assertEquals(Long.valueOf(2L), generated.getId());
+    }
+
+    @Test
+    public void testGeneratedIdAfterExplicitHighIdUsesNextValue() {
+        Block explicit = createBlock();
+        explicit.setId(50L);
+        provider.saveRecord(explicit);
+        Block generated = createSecondBlock();
+        generated.setId(null);
+
+        provider.saveRecord(generated);
+
+        assertEquals(Long.valueOf(51L), generated.getId());
+    }
+
+    @Test
     public void testSaveExistingRecordUpdates() {
         Block block = provider.saveRecord(createBlock());
         block.setBlockHash("0xupdated");

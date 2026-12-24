@@ -88,6 +88,32 @@ public class JdbcDataProviderH2Test extends TestBase {
     }
 
     @Test
+    public void testGeneratedIdAfterExplicitFirstIdDoesNotConflict() {
+        Block explicit = createBlock();
+        explicit.setId(1L);
+        provider.saveRecord(explicit);
+        Block generated = createSecondBlock();
+        generated.setId(null);
+
+        provider.saveRecord(generated);
+
+        assertEquals(Long.valueOf(2L), generated.getId());
+    }
+
+    @Test
+    public void testGeneratedIdAfterExplicitHighIdUsesNextValue() {
+        Block explicit = createBlock();
+        explicit.setId(50L);
+        provider.saveRecord(explicit);
+        Block generated = createSecondBlock();
+        generated.setId(null);
+
+        provider.saveRecord(generated);
+
+        assertEquals(Long.valueOf(51L), generated.getId());
+    }
+
+    @Test
     public void testPrimaryKeyRejectsDuplicateId() throws SQLException {
         Block block = createBlock();
         block.setId(7L);
