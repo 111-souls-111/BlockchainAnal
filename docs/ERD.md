@@ -1,5 +1,18 @@
 # ERD реляционной схемы PostgreSQL
 
+## Редактируемая диаграмма
+
+- **`uml/erd.drawio`** — редактируемый исходник ERD для draw.io / diagrams.net.
+  Откройте его в [app.diagrams.net](https://app.diagrams.net)
+  (`File → Open from → Device`) или в VS Code расширением
+  **Draw.io Integration**. Карточки таблиц собраны в группы: их можно
+  перемещать, названия/типы полей и подписи — редактировать, связи —
+  переподключать к другим полям.
+- После правок экспортируйте диаграмму в PNG
+  (`File → Export as → PNG`) и замените `uml/erd.png`, чтобы обновить
+  изображение в Markdown.
+- `uml/erd.png` — экспортированный просмотр для GitHub/Markdown.
+
 ![ERD PostgreSQL BlockchainAnal](uml/erd.png)
 
 Реляционная схема PostgreSQL для предметной области BlockchainAnal:

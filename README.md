@@ -222,7 +222,9 @@ MongoDB — на `localhost:27017`.
   `docker exec blockchain-postgres pg_dump -U blockchain -d blockchain -Fc > /tmp/backups/blockchain-before-fk.dump`.
 
 Подробное описание ограничений, ERD в Mermaid и SQL для проверки —
-в [docs/ERD.md](docs/ERD.md); PNG-диаграмма — `docs/uml/erd.png`.
+в [docs/ERD.md](docs/ERD.md); редактируемый исходник диаграммы —
+[`docs/uml/erd.drawio`](docs/uml/erd.drawio) (draw.io / diagrams.net),
+PNG-диаграмма — `docs/uml/erd.png`.
 H2 используется как упрощённый SQL-режим для демонстрации без Docker:
 `RelationalSchemaManager` применяет FK/UNIQUE/CHECK только к PostgreSQL.
 

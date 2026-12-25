@@ -47,7 +47,8 @@ tokentransfer, logevent, anomaly, reorganization, indexerstatus.
 В PostgreSQL автоматически создаются реляционные ограничения (FK с
 ON DELETE CASCADE/RESTRICT, именованные UNIQUE, CHECK, NOT NULL) и
 идемпотентно мигрируют существующие данные; схема и ERD — docs/ERD.md,
-docs/uml/erd.png. В H2 реляционные ограничения не применяются.
+docs/uml/erd.png, редактируемый исходник ERD — docs/uml/erd.drawio
+(draw.io / diagrams.net). В H2 реляционные ограничения не применяются.
 Параметры MongoDB: mongo.uri, mongo.database, mongo.collection (по умолчанию
 mongodb://localhost:27017, blockchain.history).
 
