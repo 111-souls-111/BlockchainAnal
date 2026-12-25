@@ -313,7 +313,8 @@ java -Dblockchain.db.platform=h2 -Dblockchain.db.url="$H2URL" \
   `transaction`, `address`, `token` — именованные `UNIQUE`, для `block`,
   `transaction`, `token`, `tokentransfer`, `anomaly`, `reorganization`,
   `indexerstatus` — `CHECK`.
-- ERD-диаграмма: `docs/uml/erd.png` (исходник и таблицы ограничений —
+- ERD-диаграмма: `docs/uml/erd.png`, редактируемый исходник —
+  `docs/uml/erd.drawio` (draw.io / diagrams.net; таблицы ограничений —
   `docs/ERD.md`).
 
 ### MongoDB
