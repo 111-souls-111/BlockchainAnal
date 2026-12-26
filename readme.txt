@@ -9,6 +9,20 @@ BlockchainAnal CLI
 
     ./scripts/check.sh
 
+Запуск через Docker (нужен только Docker с Compose — без Java, Maven,
+PostgreSQL и MongoDB):
+
+    docker compose run --rm app
+
+Первый запуск собирает образ, поднимает PostgreSQL и MongoDB, ждёт их
+готовности и открывает интерактивное меню anal. Разовая команда с аргументами:
+
+    docker compose run --rm app --provider service --command anomalies -f json
+
+Только базы данных: docker compose up -d. Данные PostgreSQL/MongoDB, CSV/XML
+и логи сохраняются в именованных Docker volumes; docker compose down
+останавливает контейнеры, а docker compose down -v удаляет и данные.
+
 Запуск:
 
     java -jar target/blockchainAnal-1.0-SNAPSHOT.jar --provider <provider> --command <command> [опции]

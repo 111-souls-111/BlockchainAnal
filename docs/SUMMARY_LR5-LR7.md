@@ -3,8 +3,11 @@
 ## 0. Общее перед защитой
 
 - Основная ветка — `develop`; все исправления ЛР5–ЛР7 уже влиты через `--no-ff`.
-- Полный прогон: `mvn clean test` — **530 тестов, 0 падений, 1 пропуск**
-  (`EthereumRpcIntegrationTest` включается флагом `-Dblockchain.eth.it=true`).
+- Полный прогон: `mvn clean test` — **546 тестов, 0 падений, 1 пропуск**
+  (`EthereumRpcIntegrationTest` включается флагом `-Dblockchain.eth.it=true`);
+  быстрая проверка одной командой — `./scripts/check.sh`.
+- Запуск всего стека (приложение + PostgreSQL + MongoDB) в Docker:
+  `docker compose run --rm app` (открывает интерактивное меню `anal`).
 - JavaDoc: `mvn javadoc:javadoc` → `target/reports/apidocs/index.html`.
 - Исполняемый JAR: `mvn clean package` → `target/blockchainAnal-1.0-SNAPSHOT.jar`.
 - Общие правила проекта: только log4j (без `System.out.println` в основном коде),
@@ -260,23 +263,30 @@ unit-тесты.
      работают и `TEXT`, и `CLOB` (H2), и `VARCHAR` (PostgreSQL).
 8. **Реляционная схема PostgreSQL «как в реальном проекте»**
    (`RelationalSchemaManager`, ERD — [ERD.md](ERD.md), `docs/uml/erd.png`):
-   - 11 именованных FK: `transaction → block/address`,
+   - 14 именованных FK: `transaction → block/address`,
      `logevent → transaction/address`, `token → address`,
-     `tokentransfer → transaction/token/address`; для `block → transaction →
-     logevent/tokentransfer` — `ON DELETE CASCADE`, для `address`/`token` —
-     `ON DELETE RESTRICT`;
+     `tokentransfer → transaction/token/address`,
+     `anomaly.transactionTxHash → transaction.txHash` (nullable, `CASCADE`),
+     `reorganization.blockNumber → block.blockNumber` (`CASCADE`),
+     `indexerstatus.lastProcessedBlock → block.blockNumber` (nullable, `SET NULL`);
+     для `block → transaction → logevent/tokentransfer` — `ON DELETE CASCADE`,
+     для `address`/`token` — `ON DELETE RESTRICT`;
    - 5 именованных `UNIQUE CONSTRAINT` (`uq_block_block_number`,
      `uq_block_block_hash`, `uq_transaction_tx_hash`, `uq_address_address`,
-     `uq_token_contract_address`) и 11 `CHECK` (неотрицательные значения,
-     допустимые enum `anomaly`/`indexerstatus`, `lastProcessedBlock >= -1`);
+     `uq_token_contract_address`) и 12 `CHECK` (неотрицательные значения,
+     допустимые enum `anomaly`/`indexerstatus`,
+     `lastProcessedBlock IS NULL OR lastProcessedBlock >= 0` и
+     `ck_anomaly_transaction_reference`);
    - `initDataSource()` в PostgreSQL оборачивает DDL, миграции типов, бэкфил
      и добавление ограничений в одну транзакцию с `commit`/`rollback` и
      восстановлением `autoCommit`;
    - миграция существующих данных идемпотентна: заполняет `address` из
      `transaction`/`logevent`/`tokentransfer`/`token`, создаёт `token` по
      `tokentransfer.contractAddress`, синхронизирует `tokentransfer.tokenId`
-     с `token.id`; дубли ключей и сиротские ссылки завершают миграцию явной
-     ошибкой `DataProviderException` с откатом;
+     с `token.id`, добавляет и заполняет `anomaly.transactionTxHash`, а в
+     `indexerstatus` превращает `-1` в `NULL`; дубли ключей, некорректные
+     ссылки и сиротские записи завершают миграцию явной ошибкой
+     `DataProviderException` с откатом;
    - `IndexerService` обновлён под FK: `ensureAddress` и `saveOrUpdateBlock` до
      транзакций/логов/переводов, при реорге сначала удаляются зависимые
      `logevent`/`tokentransfer`, затем `transaction`/`block`;
@@ -330,7 +340,7 @@ unit-тесты.
   docker compose exec postgres psql -U blockchain -d blockchain -P pager=off \
     -c "SELECT conname, contype FROM pg_constraint
           WHERE connamespace='public'::regnamespace ORDER BY contype, conname;"
-  # 11 FK (f), 5 UNIQUE (u), 11 CHECK (c)
+  # 14 FK (f), 5 UNIQUE (u), 12 CHECK (c)
   ```
   ERD и полное описание ограничений/миграции — `docs/ERD.md`,
   `docs/uml/erd.png`. Если в существующей БД осталась старая таблица `logevent`
@@ -371,13 +381,17 @@ unit-тесты.
   передано извне (`ownsConnection=false`), оно остаётся открытым (есть тест).
 - **Как устроена реляционная целостность?** `RelationalSchemaManager` после
   `CREATE TABLE` и миграций типов идемпотентно добавляет `NOT NULL`, именованные
-  `UNIQUE`, `CHECK`, индексы и 11 FK с `ON DELETE CASCADE`/`RESTRICT`. Перед
-  ограничениями в той же транзакции выполняется бэкфил `address`, `token` и
-  `tokentransfer.tokenId`; дубли и сиротские ссылки дают явную ошибку и откат.
+  `UNIQUE`, `CHECK`, индексы и 14 FK с `ON DELETE CASCADE`/`RESTRICT`/`SET NULL`.
+  Перед ограничениями в той же транзакции выполняется бэкфил `address`, `token`,
+  `tokentransfer.tokenId` и `anomaly.transactionTxHash`, а `indexerstatus -1`
+  заменяется на `NULL`; дубли и сиротские ссылки дают явную ошибку и откат.
   Все ограничения и ERD — в `docs/ERD.md` и `docs/uml/erd.png`.
 - **Почему `anomaly.entityId` без FK?** Это полиморфная ссылка на `BLOCK`,
-  `TRANSACTION` или `ADDRESS`; `reorganization` — журнал, а `indexerstatus`
-  может хранить `-1` до первой синхронизации.
+  `TRANSACTION` или `ADDRESS`; для транзакционных аномалий добавлено отдельное
+  nullable-поле `transactionTxHash` с FK на `transaction.txHash` и CHECK
+  `ck_anomaly_transaction_reference`. `reorganization.blockNumber` и nullable
+  `indexerstatus.lastProcessedBlock` связаны FK с `block`; значение `-1` до
+  первой синхронизации хранится как `NULL` и наружу возвращается как `-1`.
 - **Что с H2?** H2 оставлен как упрощённый SQL-режим для демонстрации без
   Docker; `RelationalSchemaManager.isPostgres` пропускает FK/UNIQUE/CHECK для
   H2, поэтому старые H2-тесты зелёные, а полноценная реляционная схема
@@ -401,8 +415,8 @@ unit-тесты.
 3. **ЛР7:** «Универсальный `JdbcDataProvider` строит SQL по свойствам бина,
    поддерживает PostgreSQL и H2, переключение через конфиг/JVM-свойства,
    CRUD и запросы `IQueryProvider`, индексы и миграции; для PostgreSQL
-   `RelationalSchemaManager` идемпотентно добавил 11 FK, 5 именованных UNIQUE,
-   11 CHECK и бэкфил legacy-данных в транзакции с откатом при ошибках; отдельно
+   `RelationalSchemaManager` идемпотентно добавил 14 FK, 5 именованных UNIQUE,
+   12 CHECK и бэкфил legacy-данных в транзакции с откатом при ошибках; отдельно
    исправлена проблема длинных логов: `logevent.data` теперь `TEXT` с
    автоматической миграцией `VARCHAR(2048) -> TEXT`; проверено на H2,
    встроенном PostgreSQL и сквозными тестами индексатора под FK; ERD —

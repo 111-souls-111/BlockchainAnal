@@ -17,6 +17,8 @@
 - Файлы создаются при первом `initDataSource()`/`saveRecord()` для нужной
   сущности. Каталог `data/` исключён из Git (`.gitignore`), в нём уже есть
   демонстрационные `block.csv` и `anomaly.xml`.
+- При запуске через Docker (`docker compose run --rm app`) каталог `/app/data`
+  хранится в именованном volume `app-data`, логи `/app/logs` — в `app-logs`.
 
 Пример для показа:
 
@@ -46,16 +48,22 @@ java -Dblockchain.data.dir=/tmp/ba-demo \
   Для связей/фильтров создаются индексы `idx_<таблица>_<колонка>`.
   `logevent.data` имеет тип `TEXT`; при запуске `initDataSource()` старая
   колонка `VARCHAR(2048)` автоматически мигрирует в `TEXT`.
-- Реляционная целостность PostgreSQL (`RelationalSchemaManager`): 11 именованных
+- Реляционная целостность PostgreSQL (`RelationalSchemaManager`): 14 именованных
   FK (`transaction → block/address`, `logevent → transaction/address`,
-  `token → address`, `tokentransfer → transaction/token/address`; каскад при
-  удалении `block`, `RESTRICT` для используемых `address`/`token`),
-  5 именованных `UNIQUE CONSTRAINT` (`uq_block_block_number`,
-  `uq_block_block_hash`, `uq_transaction_tx_hash`, `uq_address_address`,
-  `uq_token_contract_address`), 11 `CHECK` и `NOT NULL`. ERD и полный список —
+  `token → address`, `tokentransfer → transaction/token/address`, а также
+  nullable `anomaly.transactionTxHash → transaction.txHash` с `CASCADE`,
+  `reorganization.blockNumber → block.blockNumber` с `CASCADE` и nullable
+  `indexerstatus.lastProcessedBlock → block.blockNumber` с `SET NULL`; для
+  остальных связей каскад при удалении `block`, `RESTRICT` для используемых
+  `address`/`token`), 5 именованных `UNIQUE CONSTRAINT`
+  (`uq_block_block_number`, `uq_block_block_hash`, `uq_transaction_tx_hash`,
+  `uq_address_address`, `uq_token_contract_address`), 12 `CHECK` (включая
+  `lastProcessedBlock IS NULL OR lastProcessedBlock >= 0` и
+  `ck_anomaly_transaction_reference`) и `NOT NULL`. ERD и полный список —
   в [ERD.md](ERD.md) и `docs/uml/erd.png`.
 - Миграция существующей БД идемпотентна и выполняется в одной транзакции:
-  сначала заполняются `address`/`token` и `tokentransfer.tokenId` по legacy-ссылкам,
+  сначала заполняются `address`/`token`, `tokentransfer.tokenId` и
+  `anomaly.transactionTxHash`, `indexerstatus -1` превращается в `NULL`,
   затем добавляются ограничения; при дублях/сиротах изменения откатываются с
   ошибкой. `db`-провайдер инициализирует одну таблицу и её родителей; любая
   команда `service` (например, `--provider service --command status`)
@@ -137,7 +145,8 @@ docker exec blockchain-mongo mongosh --quiet blockchain \
 ## 5. Быстрый чек-лист демонстрации
 
 1. **CSV/XML**: выполнить `create/list/read/update/delete` с
-   `-Dblockchain.data.dir=...` и открыть файлы в редакторе/файловом менеджере.
+   `-Dblockchain.data.dir=...` и открыть файлы в редакторе/файловом менеджере
+   (в Docker — volume `app-data`).
 2. **SQL**: `docker start blockchain-postgres` (или `docker compose up -d postgres`),
    подключиться в DBeaver и открыть `public.block`, `public.logevent`,
    `public.anomaly`, вкладку **Constraints** и ERD `docs/uml/erd.png`;

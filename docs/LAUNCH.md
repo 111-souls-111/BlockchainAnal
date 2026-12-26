@@ -31,11 +31,36 @@ mvn javadoc:javadoc
 
 - исполняемый JAR: `target/blockchainAnal-1.0-SNAPSHOT.jar`;
 - JavaDoc: `target/reports/apidocs/index.html`;
-- тесты: 530 тестов, 0 ошибок, 1 пропуск (`EthereumRpcIntegrationTest`
+- тесты: 546 тестов, 0 ошибок, 1 пропуск (`EthereumRpcIntegrationTest`
   включается флагом `-Dblockchain.eth.it=true`); PostgreSQL-тесты включают
   `RelationalSchemaPostgresTest` (FK/UNIQUE/CHECK, каскады, `RESTRICT`,
   миграция legacy-данных, откат) и `IndexerServicePostgresTest` (сквозной
   `sync`/`syncFromLast` и реорганизация под FK).
+
+### Быстрый запуск через Docker (альтернатива шагам 1–4)
+
+Если установлен Docker с плагином Compose, Java, Maven и локальные PostgreSQL
+и MongoDB не нужны. Из корня проекта:
+
+```bash
+docker compose run --rm app
+```
+
+При первом запуске Compose соберёт образ (`Dockerfile`), поднимет PostgreSQL и
+MongoDB, дождётся их готовности и откроет интерактивное меню `anal`. Внутри
+compose-сети приложение подключается к сервисам `postgres:5432` и `mongo:27017`
+через `ANAL_JAVA_OPTS`; данные и CSV/XML-файлы сохраняются в именованных
+volume. Разовая команда без меню:
+
+```bash
+docker compose run --rm app --version
+docker compose run --rm app --provider service --command anomalies --format json
+docker compose run --rm app --provider db --command list --entity Block --format json
+```
+
+Обновить образ после изменения кода: `docker compose build app`. Остановить
+контейнеры с сохранением данных: `docker compose down`; удалить и данные:
+`docker compose down -v`. Только базы: `docker compose up -d`.
 
 Для дальнейших команд удобно задать переменную:
 
@@ -139,24 +164,31 @@ java -jar "$JAR" --provider db --command list --entity Anomaly --format json
 
 Для PostgreSQL `RelationalSchemaManager` идемпотентно добавляет к таблицам:
 
-- 11 именованных FK: `transaction → block/address`,
-  `logevent → transaction/address`, `token → address`,
-  `tokentransfer → transaction/token/address`; удаление `block` каскадно удаляет
-  зависимые `transaction`/`logevent`/`tokentransfer`, а используемые
+- 14 именованных FK: `transaction → block/address`, `logevent → transaction/address`,
+  `token → address`, `tokentransfer → transaction/token/address`,
+  `anomaly.transactionTxHash → transaction.txHash` (nullable, `CASCADE`),
+  `reorganization.blockNumber → block.blockNumber` (`CASCADE`),
+  `indexerstatus.lastProcessedBlock → block.blockNumber` (nullable, `SET NULL`);
+  удаление блока каскадно удаляет зависимые строки, а используемые
   `address`/`token` защищены `ON DELETE RESTRICT`;
 - 5 именованных `UNIQUE CONSTRAINT`: `uq_block_block_number`,
   `uq_block_block_hash`, `uq_transaction_tx_hash`, `uq_address_address`,
   `uq_token_contract_address`;
-- 11 `CHECK`: неотрицательные номера блоков/значения/суммы/decimals,
-  допустимые enum-значения `anomaly`/`indexerstatus`, `lastProcessedBlock >= -1`;
+- 12 `CHECK`: неотрицательные номера блоков/значения/суммы/decimals,
+  допустимые enum-значения `anomaly`/`indexerstatus`,
+  `lastProcessedBlock IS NULL OR lastProcessedBlock >= 0`, а также
+  `ck_anomaly_transaction_reference` (у `TRANSACTION`-аномалии
+  `transactionTxHash = entityId`, у остальных типов — `NULL`);
 - `NOT NULL` для обязательных колонок и индексы для связей/фильтров.
 
 Перед добавлением ограничений миграция в одной транзакции заполняет недостающие
 `address` из ссылок `transaction`/`logevent`/`tokentransfer`/`token`, создаёт
-недостающие `token` по `tokentransfer.contractAddress` и синхронизирует
-`tokentransfer.tokenId` с `token.id`. При дублях или сиротских ссылках
-транзакция откатывается, а команда завершается ошибкой с понятным сообщением.
-Повторный запуск миграции безопасен.
+недостающие `token` по `tokentransfer.contractAddress`, синхронизирует
+`tokentransfer.tokenId` с `token.id`, добавляет и заполняет
+`anomaly.transactionTxHash` для `TRANSACTION`-аномалий, снимает `NOT NULL` с
+`indexerstatus.lastProcessedBlock` и заменяет `-1` на `NULL`. При дублях,
+некорректных ссылках или сиротских записях транзакция откатывается, а команда
+завершается ошибкой с понятным сообщением. Повторный запуск миграции безопасен.
 
 `db`-провайдер применяет схему к инициализируемой таблице и её родителям;
 любая команда `service` инициализирует все 9 таблиц и применяет схему целиком:
@@ -189,7 +221,7 @@ docker exec blockchain-postgres psql -U blockchain -d blockchain -P pager=off \
         WHERE connamespace='public'::regnamespace AND contype='c';"
 ```
 
-Ожидается `fk = 11`, `unique = 5`, `check = 11`. ERD и полное описание
+Ожидается `fk = 14`, `unique = 5`, `check = 12`. ERD и полное описание
 ограничений — в [ERD.md](ERD.md) и `docs/uml/erd.png`.
 
 При ручном CRUD через `--provider db` соблюдайте порядок ссылок: сначала
@@ -308,8 +340,10 @@ java -Dblockchain.db.platform=h2 -Dblockchain.db.url="$H2URL" \
 - Password: `blockchain`
 - Путь: `blockchain → Schemas → public → Tables`
 - Ограничения: открыть таблицу → вкладка **Properties → Constraints**;
-  для `transaction`, `logevent`, `tokentransfer`, `token` видны
-  `FOREIGN KEY` с правилами `ON DELETE CASCADE`/`RESTRICT`, для `block`,
+  для `transaction`, `logevent`, `tokentransfer`, `token`, `anomaly`,
+  `reorganization`, `indexerstatus` видны `FOREIGN KEY` с правилами
+  `ON DELETE CASCADE`/`RESTRICT`/`SET NULL` (включая nullable-ссылки
+  `anomaly.transactionTxHash` и `indexerstatus.lastProcessedBlock`), для `block`,
   `transaction`, `address`, `token` — именованные `UNIQUE`, для `block`,
   `transaction`, `token`, `tokentransfer`, `anomaly`, `reorganization`,
   `indexerstatus` — `CHECK`.
@@ -351,7 +385,7 @@ java -Dblockchain.db.platform=h2 -Dblockchain.db.url="$H2URL" \
 
 ## 14. Минимальный сценарий показа
 
-1. `mvn clean test` и `mvn clean package`.
+1. `./scripts/check.sh` (или `mvn clean test` и `mvn clean package`).
 2. `docker start blockchain-postgres blockchain-mongo`.
 3. Показать CSV/XML CRUD и файлы в `data/` или `/tmp/ba-demo`.
 4. Показать CRUD в PostgreSQL, таблицы в DBeaver и ограничения
