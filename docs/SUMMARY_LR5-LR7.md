@@ -8,6 +8,8 @@
   быстрая проверка одной командой — `./scripts/check.sh`.
 - Запуск всего стека (приложение + PostgreSQL + MongoDB) в Docker:
   `docker compose run --rm app` (открывает интерактивное меню `anal`).
+- Тесты только через Docker: `docker compose run --rm test` (546 тестов,
+  0 падений, 1 пропуск; встроенные PostgreSQL и MongoDB).
 - JavaDoc: `mvn javadoc:javadoc` → `target/reports/apidocs/index.html`.
 - Исполняемый JAR: `mvn clean package` → `target/blockchainAnal-1.0-SNAPSHOT.jar`.
 - Общие правила проекта: только log4j (без `System.out.println` в основном коде),

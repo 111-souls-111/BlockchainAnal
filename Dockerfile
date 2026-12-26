@@ -1,9 +1,17 @@
 FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /build
-COPY pom.xml .
+RUN useradd --create-home --uid 10001 --user-group builder \
+    && chown builder:builder /build
+ENV HOME=/home/builder
+USER builder
+COPY --chown=builder:builder pom.xml .
 RUN mvn -B -q -DskipTests dependency:go-offline
-COPY src ./src
+COPY --chown=builder:builder src ./src
 RUN mvn -B -q -DskipTests package
+
+FROM build AS test
+ENTRYPOINT ["mvn", "-B"]
+CMD ["test"]
 
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app

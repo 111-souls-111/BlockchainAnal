@@ -58,9 +58,17 @@ docker compose run --rm app --provider service --command anomalies --format json
 docker compose run --rm app --provider db --command list --entity Block --format json
 ```
 
-Обновить образ после изменения кода: `docker compose build app`. Остановить
-контейнеры с сохранением данных: `docker compose down`; удалить и данные:
-`docker compose down -v`. Только базы: `docker compose up -d`.
+Обновить образы после изменения кода: `docker compose build app test`. Запустить
+все тесты через Docker (без Java и Maven, контейнеры PostgreSQL/MongoDB не
+нужны — тесты используют встроенные БД):
+
+```bash
+docker compose run --rm test
+```
+
+Ожидается 546 тестов, 0 падений, 1 пропуск. Остановить контейнеры с сохранением
+данных: `docker compose down`; удалить и данные: `docker compose down -v`.
+Только базы: `docker compose up -d`.
 
 Для дальнейших команд удобно задать переменную:
 
@@ -385,7 +393,8 @@ java -Dblockchain.db.platform=h2 -Dblockchain.db.url="$H2URL" \
 
 ## 14. Минимальный сценарий показа
 
-1. `./scripts/check.sh` (или `mvn clean test` и `mvn clean package`).
+1. `./scripts/check.sh` (или `mvn clean test` и `mvn clean package`) либо через
+   Docker: `docker compose run --rm test`.
 2. `docker start blockchain-postgres blockchain-mongo`.
 3. Показать CSV/XML CRUD и файлы в `data/` или `/tmp/ba-demo`.
 4. Показать CRUD в PostgreSQL, таблицы в DBeaver и ограничения
