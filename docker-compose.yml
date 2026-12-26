@@ -7,6 +7,12 @@ services:
       - "27017:27017"
     volumes:
       - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
 
   postgres:
     image: postgres:16
@@ -20,7 +26,36 @@ services:
       - "5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blockchain -d blockchain"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
+  app:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: blockchain-anal:latest
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+    environment:
+      ANAL_JAVA_OPTS: >-
+        -Dblockchain.db.url=jdbc:postgresql://postgres:5432/blockchain
+        -Dblockchain.mongo.uri=mongodb://mongo:27017
+    volumes:
+      - app-data:/app/data
+      - app-logs:/app/logs
+    stdin_open: true
+    tty: true
 
 volumes:
+  app-data:
+  app-logs:
   mongo-data:
   postgres-data:

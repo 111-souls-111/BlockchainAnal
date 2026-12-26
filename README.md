@@ -196,16 +196,42 @@ JavaDoc генерируется в `target/reports/apidocs/index.html`.
     db.platform=h2
     db.url=jdbc:h2:mem:blockchain;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
 
-## Запуск PostgreSQL и MongoDB
+## Запуск через Docker
 
-Обе базы поднимаются через Docker Compose:
+Если установлен Docker с плагином Compose, Java, Maven и локальные PostgreSQL/MongoDB
+не нужны. Из корня проекта:
 
-    docker compose up -d
-    docker compose logs -f postgres
-    docker compose down
+    docker compose run --rm app
 
-PostgreSQL доступен на `localhost:5432` (БД, пользователь и пароль — `blockchain`),
-MongoDB — на `localhost:27017`.
+При первом запуске Compose соберёт образ приложения (`Dockerfile`), поднимет
+PostgreSQL и MongoDB, дождётся их готовности и откроет интерактивное меню `anal`.
+Повторный запуск идёт из готового образа; обновить образ после изменения кода:
+
+    docker compose build app
+    docker compose run --rm app
+
+Разовая команда без меню — аргументы передаются `anal` и JAR:
+
+    docker compose run --rm app --version
+    docker compose run --rm app --provider service --command anomalies --format json
+    docker compose run --rm app --provider db --command list --entity Block --format json
+
+Данные сохраняются в именованных volume: `postgres-data`, `mongo-data` для БД и
+`app-data`, `app-logs` для CSV/XML-файлов (`/app/data`) и логов (`/app/logs`).
+Остановка с сохранением данных — `docker compose down`; удалить и данные —
+`docker compose down -v`.
+
+Только PostgreSQL и MongoDB (без приложения) поднимаются командой
+`docker compose up -d`: сервис `app` вынесен в profile `app` и запускается через
+`docker compose run`. PostgreSQL доступен на `localhost:5432` (БД, пользователь и
+пароль — `blockchain`), MongoDB — на `localhost:27017`. Внутри compose-сети
+приложение подключается к `jdbc:postgresql://postgres:5432/blockchain` и
+`mongodb://mongo:27017` через `ANAL_JAVA_OPTS`.
+
+Docker-образ многоэтапный: сборка выполняется в `maven:3.9-eclipse-temurin-17`,
+запуск — в `eclipse-temurin:17-jre-alpine` с JRE и Bash от пользователя `appuser`.
+Первый запуск требует интернет для скачивания образов и зависимостей Maven;
+тесты при сборке образа пропускаются (`scripts/check.sh` запускает их локально).
 
 ## Реляционная схема PostgreSQL
 
