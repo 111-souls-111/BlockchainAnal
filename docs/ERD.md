@@ -16,8 +16,8 @@
 ![ERD PostgreSQL BlockchainAnal](uml/erd.png)
 
 Реляционная схема PostgreSQL для предметной области BlockchainAnal:
-**9 таблиц**, **11 внешних ключей (FK)**, **5 именованных UNIQUE-ограничений**,
-**11 CHECK-ограничений**, индексы по ключевым колонкам и идемпотентная миграция
+**9 таблиц**, **14 внешних ключей (FK)**, **5 именованных UNIQUE-ограничений**,
+**12 CHECK-ограничений**, индексы по ключевым колонкам и идемпотентная миграция
 уже существующих данных. Схема создаётся и дополняется автоматически при
 `JdbcDataProvider.initDataSource()` (см. `RelationalSchemaManager`).
 
@@ -36,6 +36,9 @@ erDiagram
     TOKEN ||--o{ TOKENTRANSFER : "contractAddress (RESTRICT)"
     ADDRESS ||--o{ TOKENTRANSFER : "fromAddress (RESTRICT)"
     ADDRESS ||--o{ TOKENTRANSFER : "toAddress (RESTRICT)"
+    TRANSACTION ||--o{ ANOMALY : "transactionTxHash (CASCADE, nullable)"
+    BLOCK ||--o{ REORGANIZATION : "blockNumber (CASCADE)"
+    BLOCK ||--o{ INDEXERSTATUS : "lastProcessedBlock (SET NULL, nullable)"
 
     BLOCK {
         bigint id PK
@@ -96,21 +99,22 @@ erDiagram
     ANOMALY {
         bigint id PK
         varchar entityType "NOT NULL, CHECK enum"
-        varchar entityId "NOT NULL, полиморфная ссылка без FK"
+        varchar entityId "NOT NULL, полиморфная ссылка"
+        varchar transactionTxHash FK "nullable -> transaction.txHash, только TRANSACTION"
         varchar anomalyType "NOT NULL, CHECK enum"
         varchar description "NOT NULL"
         timestamp createdDate
     }
     REORGANIZATION {
         bigint id PK
-        bigint blockNumber "NOT NULL, >= 0"
+        bigint blockNumber FK "NOT NULL, >= 0 -> block.blockNumber"
         varchar oldHash "NOT NULL"
-        varchar newHash
+        varchar newHash "nullable, хэш канонического блока"
         timestamp createdDate
     }
     INDEXERSTATUS {
         bigint id PK
-        bigint lastProcessedBlock "NOT NULL, >= -1"
+        bigint lastProcessedBlock FK "nullable -> block.blockNumber, >= 0"
         varchar status "NOT NULL, CHECK enum"
         timestamp createdDate
     }
@@ -134,18 +138,44 @@ erDiagram
 | `fk_tokentransfer_token_contract` | `tokentransfer.contractAddress` | `token.contractAddress` | `RESTRICT` |
 | `fk_tokentransfer_from_address` | `tokentransfer.fromAddress` | `address.address` | `RESTRICT` |
 | `fk_tokentransfer_to_address` | `tokentransfer.toAddress` | `address.address` | `RESTRICT` |
+| `fk_anomaly_transaction` | `anomaly.transactionTxHash` (nullable) | `transaction.txHash` | `CASCADE` |
+| `fk_reorganization_block` | `reorganization.blockNumber` | `block.blockNumber` | `CASCADE` |
+| `fk_indexerstatus_block` | `indexerstatus.lastProcessedBlock` (nullable) | `block.blockNumber` | `SET NULL` |
 
 Почему так:
 
 - удаление `block` каскадно удаляет `transaction`, а через них — зависимые
-  `logevent` и `tokentransfer`;
+  `logevent` и `tokentransfer`; также каскадно удаляются `reorganization` этого
+  блока и `anomaly` транзакций этого блока;
 - `address` и `token` нельзя удалить, пока на них ссылаются транзакции, логи,
   переводы или сам токен (`RESTRICT`);
 - `transaction.blockNumber` и `transaction.fromAddress` обязательны,
   `toAddress` допускает `NULL` (создание контракта);
-- `anomaly.entityId` — полиморфная ссылка (`BLOCK`/`TRANSACTION`/`ADDRESS`),
-  `reorganization` — журнал реорганизаций, `indexerstatus` — служебная строка
-  с возможным `-1`, поэтому у этих таблиц FK намеренно нет.
+- **`anomaly`** остаётся полиморфной (`entityType` = `BLOCK`/`TRANSACTION`/`ADDRESS`,
+  `entityId`), поэтому общий FK на `entityId` невозможен. Для транзакционных
+  аномалий добавлено отдельное nullable-поле `transactionTxHash` с FK на
+  `transaction.txHash` (`CASCADE`). CHECK `ck_anomaly_transaction_reference`
+  гарантирует инвариант: у `TRANSACTION`-аномалии `transactionTxHash = entityId`
+  и ссылка существует, у остальных типов `transactionTxHash IS NULL`.
+  `Anomaly` синхронизирует поле в конструкторе и setter-ах, `AnomalyDetector`
+  создаёт такие аномалии автоматически. Для старых CSV/XML без поля ссылка
+  восстанавливается из `entityType`/`entityId`;
+- **`reorganization`** привязана к высоте блока по смыслу: `blockNumber` —
+  обязательный FK на `block.blockNumber` (`CASCADE`), потому что `blockNumber`
+  в `block` уникален (`uq_block_block_number`). При реорганизации
+  `IndexerService.processOrphans()` сначала удаляет осиротевший блок (каскадно
+  очищая старую запись на этой высоте), а после сохранения нового канонического
+  блока `resolvePendingReorganizations()` записывает `Reorganization` с `oldHash`
+  и `newHash`. Если на одной высоте происходит повторная реорганизация,
+  в таблице остаётся актуальная запись для текущего канонического блока:
+  `CASCADE` — осознанный компромисс ради строгой ссылочной целостности
+  (блок на высоте в схеме один). `newHash` не является FK, потому что до
+  сохранения канонического блока его может ещё не быть;
+- **`indexerstatus`** хранит nullable `lastProcessedBlock` с FK на
+  `block.blockNumber` (`SET NULL`). В коде `IndexerStateStore` состояние «блоков
+  ещё нет» (`-1`) сохраняет как `NULL`, а при чтении возвращает `-1`; CHECK
+  допускает только `NULL` или `>= 0`. При удалении блока ссылка обнуляется,
+  статус (`SYNCING`/`LAG`/`ERROR`) сохраняется.
 
 ## Уникальные ограничения
 
@@ -172,8 +202,9 @@ erDiagram
 | `ck_tokentransfer_amount_non_negative` | `tokentransfer` | `"amount" >= 0` |
 | `ck_anomaly_entity_type` | `anomaly` | `"entityType" IN ('BLOCK', 'TRANSACTION', 'ADDRESS')` |
 | `ck_anomaly_anomaly_type` | `anomaly` | `"anomalyType" IN ('SUSPICIOUS_VOLUME', 'MIXER_INTERACTION', 'HIGH_FREQUENCY')` |
+| `ck_anomaly_transaction_reference` | `anomaly` | `("entityType" = 'TRANSACTION' AND "transactionTxHash" IS NOT NULL AND "transactionTxHash" = "entityId") OR ("entityType" <> 'TRANSACTION' AND "transactionTxHash" IS NULL)` |
 | `ck_reorganization_block_number_non_negative` | `reorganization` | `"blockNumber" >= 0` |
-| `ck_indexerstatus_block_non_negative` | `indexerstatus` | `"lastProcessedBlock" >= -1` |
+| `ck_indexerstatus_block_non_negative` | `indexerstatus` | `"lastProcessedBlock" IS NULL OR "lastProcessedBlock" >= 0` |
 | `ck_indexerstatus_state` | `indexerstatus` | `"status" IN ('SYNCING', 'LAG', 'ERROR')` |
 
 ## NOT NULL и индексы
@@ -189,32 +220,40 @@ erDiagram
   `tokentransfer.contractAddress`, `tokentransfer.fromAddress`,
   `tokentransfer.toAddress`, `tokentransfer.amount`;
 - `anomaly.entityType`, `anomaly.entityId`, `anomaly.anomalyType`,
-  `anomaly.description`;
-- `reorganization.blockNumber`, `reorganization.oldHash`;
-- `indexerstatus.lastProcessedBlock`, `indexerstatus.status`.
+  `anomaly.description` (`transactionTxHash` nullable);
+- `reorganization.blockNumber`, `reorganization.oldHash` (`newHash` nullable);
+- `indexerstatus.status` (`lastProcessedBlock` nullable).
 
 Индексы:
 
 - универсальные `idx_<таблица>_<колонка>` для колонок `blockNumber`,
   `blockHash`, `txHash`, `fromAddress`, `toAddress`, `timestamp`,
-  `contractAddress` (создаёт `JdbcDataProvider.createIndexes`);
+  `contractAddress`, `transactionTxHash`, `lastProcessedBlock` (создаёт
+  `JdbcDataProvider.createIndexes`);
 - дополнительные из `RelationalSchemaManager`:
   - `idx_address_contract` — `address(contract)`;
   - `idx_tokentransfer_token_id` — `tokentransfer(tokenId)`;
   - `idx_anomaly_entity` — `anomaly(entityType, entityId)`;
-  - `idx_reorganization_old_hash` — `reorganization(oldHash)`.
+  - `idx_anomaly_transaction` — `anomaly(transactionTxHash)`;
+  - `idx_reorganization_old_hash` — `reorganization(oldHash)`;
+  - `idx_reorganization_new_hash` — `reorganization(newHash)`;
+  - `idx_indexerstatus_last_processed_block` — `indexerstatus(lastProcessedBlock)`.
 
 ## Миграция существующих PostgreSQL-данных
 
-`RelationalSchemaManager.apply(connection, entityClass)` вызывается из
-`JdbcDataProvider.initDataSource()` после `CREATE TABLE IF NOT EXISTS` и
-миграций типов (`NUMERIC`, `logevent.data TEXT`). Для PostgreSQL весь блок
-выполняется в одной транзакции (при `autoCommit=true`):
+`JdbcDataProvider.initDataSource()` выполняет `CREATE TABLE IF NOT EXISTS`,
+затем `ensureColumns()` (`ALTER TABLE ... ADD COLUMN IF NOT EXISTS` для колонок
+актуальной версии сущности — например, добавляет `anomaly.transactionTxHash`
+в старую БД), миграции типов (`NUMERIC`, `logevent.data TEXT`), индексы и
+`RelationalSchemaManager.apply(connection, entityClass)`. Для PostgreSQL весь
+блок выполняется в одной транзакции (при `autoCommit=true`):
 
 1. Рекурсивно инициализируются родительские таблицы
    (`initializeParent`): `transaction` → `block` + `address`,
    `logevent` → `transaction` + `address`, `token` → `address`,
-   `tokentransfer` → `transaction` + `token` + `address`.
+   `tokentransfer` → `transaction` + `token` + `address`,
+   `anomaly` → `transaction` + `block` + `address`,
+   `reorganization` → `block`, `indexerstatus` → `block`.
 2. Пустые `address` восстанавливаются из ссылок
    `transaction.fromAddress/toAddress`, `token.contractAddress`,
    `logevent.contractAddress`, `tokentransfer.fromAddress/toAddress/contractAddress`;
@@ -223,22 +262,32 @@ erDiagram
    `tokenId`; недостающие `token` создаются по `tokentransfer.contractAddress`.
 4. `tokentransfer.tokenId` синхронизируется с `token.id` по совпадению
    `contractAddress`.
-5. Добавляются `NOT NULL`, `CHECK`, уникальные ограничения, индексы и FK.
+5. В `anomaly` для legacy `TRANSACTION`-строк с существующей транзакцией
+   заполняется `transactionTxHash = entityId`; если `TRANSACTION`-аномалия
+   ссылается на отсутствующую транзакцию или у не-`TRANSACTION` строки заполнен
+   `transactionTxHash`, миграция завершается `DataProviderException` с откатом.
+6. В `indexerstatus` снимается `NOT NULL` с `lastProcessedBlock`, отрицательное
+   значение `-1` преобразуется в `NULL`, старое CHECK-ограничение
+   `>= -1` заменяется на `IS NULL OR >= 0`.
+7. Для `reorganization.blockNumber` и `indexerstatus.lastProcessedBlock`
+   проверяется, что ненулевые ссылки указывают на существующие блоки; иначе
+   миграция завершается явной ошибкой.
+8. Добавляются `NOT NULL`, `CHECK`, уникальные ограничения, индексы и FK.
 
 Свойства миграции:
 
 - **идемпотентность** — повторный `initDataSource()` не дублирует ограничения
   и не меняет данные;
 - **явная ошибка вместо тихого пропуска** — перед добавлением UNIQUE
-  проверяется наличие дублей, при их обнаружении в лог пишется имя ограничения
-  и выбрасывается `DataProviderException`; сиротская ссылка приводит к ошибке
-  FK при `ALTER TABLE ADD CONSTRAINT`;
+  проверяется наличие дублей, перед новыми FK — наличие сиротских ссылок
+  (`anomaly`/`reorganization`/`indexerstatus`), при их обнаружении в лог
+  пишется имя ограничения/таблицы и выбрасывается `DataProviderException`;
 - **атомарность** — при любой ошибке транзакция откатывается, `autoCommit`
-  восстанавливается, исходные данные и схема сохраняются; после исправления
-  данных миграцию можно повторить;
+  восстанавливается, исходные данные и схема сохраняются (включая откат
+  `ADD COLUMN`); после исправления данных миграцию можно повторить;
 - **только PostgreSQL** — `RelationalSchemaManager.isPostgres` пропускает
   реляционные ограничения для H2, поэтому H2-тесты и H2-демо продолжают
-  работать без изменений.
+  работать без изменений; `ensureColumns()` и миграции типов работают и на H2.
 
 Миграция применяется к таблице при её инициализации (а также к её родителям).
 Любая команда провайдера `service` (`IndexerService.create` /
@@ -267,21 +316,36 @@ docker exec blockchain-postgres psql -U blockchain -d blockchain -P pager=off \
 
 Ожидаемые результаты на мигрированной рабочей БД:
 
-- 11 FK (`contype='f'`), 5 именованных UNIQUE (`contype='u'`),
-  11 CHECK (`contype='c'`);
+- 14 FK (`contype='f'`), 5 именованных UNIQUE (`contype='u'`),
+  12 CHECK (`contype='c'`);
 - `address` выросло с 346 до 1131 записей, `token` — с 53 до 135;
 - у всех 525 `tokentransfer` заполнен `tokenId` (было 383 `NULL`);
-- сиротских `transaction`/`logevent`/`tokentransfer` нет;
+- в `anomaly` добавлена колонка `transactionTxHash` (nullable), старые
+  `TRANSACTION`-аномалии заполнены, у `ADDRESS`/`BLOCK`-аномалий она `NULL`;
+- `lastProcessedBlock` в `indexerstatus` стал nullable, значение `-1`
+  заменено на `NULL`, CHECK заменён на `"lastProcessedBlock" IS NULL OR
+  "lastProcessedBlock" >= 0`;
+- сиротских `transaction`/`logevent`/`tokentransfer`/`reorganization`/
+  `indexerstatus`/`anomaly` нет;
 - повторная синхронизация блока/сервиса и CRUD-операции работают под FK:
-  дубликат `block.blockNumber`, сиротская транзакция и удаление используемого
-  `address` завершаются ошибкой с кодом возврата `1` и записью в `logs/app.log`.
+  дубликат `block.blockNumber`, сиротская транзакция, `TRANSACTION`-аномалия
+  без существующей транзакции и удаление используемого `address` завершаются
+  ошибкой с кодом возврата `1` и записью в `logs/app.log`.
 
 ## Тесты схемы
 
-- `RelationalSchemaPostgresTest` — наличие и правила всех FK/UNIQUE/CHECK,
-  каскадное удаление `block → transaction → logevent/tokentransfer`, `RESTRICT`
-  для используемых `address`/`token`, бэкфил legacy-данных, откат при
+- `RelationalSchemaPostgresTest` (14) — наличие и правила всех FK/UNIQUE/CHECK,
+  каскадное удаление `block → transaction → logevent/tokentransfer/anomaly/
+  reorganization`, `SET NULL` для `indexerstatus.lastProcessedBlock`,
+  `RESTRICT` для используемых `address`/`token`, бэкфил legacy-данных
+  (включая отсутствующую колонку `anomaly.transactionTxHash`), откат при
   дублях/сиротах и повторная идемпотентная инициализация;
-- `IndexerServicePostgresTest` — сквозной `sync`/`syncFromLast` и реорганизация
-  с очисткой зависимых строк под FK на встроенном PostgreSQL;
-- `JdbcDataProviderPostgresTest` — CRUD и запросы на PostgreSQL с учётом FK.
+- `IndexerServicePostgresTest` (3) — сквозной `sync`/`syncFromLast`,
+  реорганизация с очисткой зависимых строк и повторная реорганизация на одной
+  высоте под FK на встроенном PostgreSQL;
+- `JdbcDataProviderH2Test` (26) — миграция старой H2-таблицы `anomaly` без
+  `transactionTxHash` и сохранение поля;
+- `BeansModelTest`, `CsvDataProviderTest`, `XmlDataProviderTest`,
+  `CliEntitiesTest` — инвариант `Anomaly.transactionTxHash` и обратная
+  совместимость CSV/XML/CLI;
+- `JdbcDataProviderPostgresTest` (20) — CRUD и запросы на PostgreSQL с учётом FK.

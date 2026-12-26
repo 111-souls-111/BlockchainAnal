@@ -70,7 +70,7 @@ public class IndexerStateStore implements AutoCloseable {
             throw new IllegalArgumentException("Indexer state cannot be null");
         }
         IndexerStatus status = load().orElseGet(IndexerStatus::new);
-        status.setLastProcessedBlock(lastProcessedBlock);
+        status.setLastProcessedBlock(lastProcessedBlock < 0 ? null : lastProcessedBlock);
         status.setStatus(state);
         IndexerStatus saved = provider.saveRecord(status);
         cached = saved;
@@ -85,7 +85,12 @@ public class IndexerStateStore implements AutoCloseable {
      * @return номер последнего обработанного блока.
      */
     public synchronized long lastProcessedBlock(long fallback) {
-        return load().map(IndexerStatus::getLastProcessedBlock).orElse(fallback);
+        Optional<IndexerStatus> status = load();
+        if (!status.isPresent()) {
+            return fallback;
+        }
+        Long lastProcessedBlock = status.get().getLastProcessedBlock();
+        return lastProcessedBlock == null ? -1L : lastProcessedBlock;
     }
 
     /**

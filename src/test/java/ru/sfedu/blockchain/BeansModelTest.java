@@ -24,7 +24,9 @@ import java.util.Collections;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class BeansModelTest {
 
@@ -186,8 +188,44 @@ public class BeansModelTest {
 
         assertEquals(EntityType.ADDRESS, anomaly.getEntityType());
         assertEquals("0xaddr", anomaly.getEntityId());
+        assertNull(anomaly.getTransactionTxHash());
         assertEquals(AnomalyType.HIGH_FREQUENCY, anomaly.getAnomalyType());
         assertEquals("Too many transfers", anomaly.getDescription());
+    }
+
+    @Test
+    public void testAnomalyTransactionReferenceInvariant() {
+        Anomaly transactionAnomaly = new Anomaly(EntityType.TRANSACTION, "0xtx",
+                AnomalyType.SUSPICIOUS_VOLUME, "large value");
+        assertEquals("0xtx", transactionAnomaly.getTransactionTxHash());
+        transactionAnomaly.setEntityId("0xtx2");
+        assertEquals("0xtx2", transactionAnomaly.getTransactionTxHash());
+        transactionAnomaly.setTransactionTxHash("0xtx2");
+        assertEquals("0xtx2", transactionAnomaly.getTransactionTxHash());
+        try {
+            transactionAnomaly.setTransactionTxHash("0xother");
+            fail("Mismatched transactionTxHash must be rejected");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("must match entityId"));
+        }
+
+        Anomaly addressAnomaly = new Anomaly();
+        addressAnomaly.setEntityId("0xaddr");
+        addressAnomaly.setEntityType(EntityType.ADDRESS);
+        assertNull(addressAnomaly.getTransactionTxHash());
+        try {
+            addressAnomaly.setTransactionTxHash("0xtx");
+            fail("transactionTxHash must be rejected for ADDRESS anomaly");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("only for TRANSACTION"));
+        }
+
+        Anomaly changedType = new Anomaly();
+        changedType.setEntityId("0xtx3");
+        changedType.setEntityType(EntityType.TRANSACTION);
+        assertEquals("0xtx3", changedType.getTransactionTxHash());
+        changedType.setEntityType(EntityType.BLOCK);
+        assertNull(changedType.getTransactionTxHash());
     }
 
     @Test
@@ -223,6 +261,8 @@ public class BeansModelTest {
         indexer.setStatus(IndexerState.SYNCING);
         assertEquals(Long.valueOf(250L), indexer.getLastProcessedBlock());
         assertEquals(IndexerState.SYNCING, indexer.getStatus());
+        indexer.setLastProcessedBlock(null);
+        assertNull(indexer.getLastProcessedBlock());
     }
 
     @Test

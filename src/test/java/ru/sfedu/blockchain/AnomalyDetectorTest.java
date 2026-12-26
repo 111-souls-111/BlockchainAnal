@@ -83,6 +83,7 @@ public class AnomalyDetectorTest extends TestBase {
         Anomaly anomaly = result.getData().get().get(0);
         assertEquals(EntityType.TRANSACTION, anomaly.getEntityType());
         assertEquals(txHash(1), anomaly.getEntityId());
+        assertEquals(txHash(1), anomaly.getTransactionTxHash());
         assertEquals(AnomalyType.SUSPICIOUS_VOLUME, anomaly.getAnomalyType());
         assertTrue(anomaly.getDescription().contains("150"));
         assertTrue(anomaly.getDescription().contains("100"));
@@ -116,6 +117,7 @@ public class AnomalyDetectorTest extends TestBase {
         Anomaly anomaly = result.getData().get().get(0);
         assertEquals(EntityType.ADDRESS, anomaly.getEntityType());
         assertEquals(ADDR_A, anomaly.getEntityId());
+        assertEquals(null, anomaly.getTransactionTxHash());
         assertEquals(AnomalyType.HIGH_FREQUENCY, anomaly.getAnomalyType());
         assertTrue(anomaly.getDescription().contains("Address made 3 transactions"));
         assertTrue(anomaly.getDescription().contains("threshold 2"));
@@ -158,6 +160,7 @@ public class AnomalyDetectorTest extends TestBase {
         Set<String> ids = new HashSet<>();
         for (Anomaly anomaly : result.getData().get()) {
             assertEquals(EntityType.TRANSACTION, anomaly.getEntityType());
+            assertEquals(anomaly.getEntityId(), anomaly.getTransactionTxHash());
             assertEquals(AnomalyType.MIXER_INTERACTION, anomaly.getAnomalyType());
             assertTrue(anomaly.getDescription().contains("mixer address"));
             ids.add(anomaly.getEntityId());

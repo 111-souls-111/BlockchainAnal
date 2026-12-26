@@ -124,6 +124,13 @@ public class CliEntitiesTest {
         assertEquals(AnomalyType.HIGH_FREQUENCY, anomaly.getAnomalyType());
         assertEquals("many", anomaly.getDescription());
 
+        Anomaly transactionAnomaly = CliEntities.newInstance(Anomaly.class);
+        CliEntities.apply(transactionAnomaly, Map.of("entityType", "transaction",
+                "entityId", "0xtx", "anomalyType", "suspicious-volume",
+                "description", "large value"));
+        assertEquals(EntityType.TRANSACTION, transactionAnomaly.getEntityType());
+        assertEquals("0xtx", transactionAnomaly.getTransactionTxHash());
+
         TokenTransfer transfer = CliEntities.newInstance(TokenTransfer.class);
         CliEntities.apply(transfer, Map.of("amount", "100000000000000000000",
                 "fromAddress", "0xfrom"));

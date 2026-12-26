@@ -1,0 +1,422 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+PROJECT_DIR="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+JAR="${ANAL_JAR:-$PROJECT_DIR/target/blockchainAnal-1.0-SNAPSHOT.jar}"
+
+if [[ ! -f "$JAR" ]]; then
+  echo "anal: JAR not found: $JAR" >&2
+  echo "anal: build it first: cd \"$PROJECT_DIR\" && mvn -DskipTests package" >&2
+  exit 1
+fi
+
+run_java() {
+  if [[ -n "${ANAL_JAVA_OPTS:-}" ]]; then
+    # shellcheck disable=SC2086
+    java $ANAL_JAVA_OPTS -jar "$JAR" "$@"
+  else
+    java -jar "$JAR" "$@"
+  fi
+}
+
+if (( $# > 0 )) && [[ "$1" != "menu" && "$1" != "--menu" ]]; then
+  run_java "$@"
+  exit $?
+fi
+
+FORMAT="table"
+SELECTED_ENTITY=""
+REPLY=""
+ENTITIES=(Block Transaction Address Token TokenTransfer LogEvent Anomaly Reorganization IndexerStatus)
+
+run_action() {
+  local title="$1"
+  shift
+  echo
+  echo ">>> $title"
+  echo "    anal $*"
+  echo
+  local rc=0
+  run_java "$@" || rc=$?
+  echo
+  if (( rc == 0 )); then
+    echo "[OK] команда выполнена (код 0)"
+  else
+    echo "[ОШИБКА] код возврата: $rc"
+  fi
+  echo
+}
+
+ask() {
+  local prompt="$1"
+  while true; do
+    read -r -p "$prompt (q — отмена): " REPLY || return 1
+    if [[ -z "$REPLY" ]]; then
+      echo "Значение не может быть пустым."
+      continue
+    fi
+    if [[ "$REPLY" =~ ^[QqЙй]$ ]]; then
+      return 1
+    fi
+    return 0
+  done
+}
+
+choose_entity() {
+  echo "Выбери сущность:"
+  local i
+  for i in "${!ENTITIES[@]}"; do
+    printf ' %2d) %s\n' "$((i + 1))" "${ENTITIES[$i]}"
+  done
+  local choice
+  read -r -p "Номер сущности (0 — назад): " choice || return 1
+  if [[ "$choice" == "0" ]]; then
+    return 1
+  fi
+  if [[ ! "$choice" =~ ^[0-9]+$ ]]; then
+    echo "Нужно ввести номер."
+    return 1
+  fi
+  local idx=$((choice - 1))
+  if (( idx < 0 || idx >= ${#ENTITIES[@]} )); then
+    echo "Нет такого номера."
+    return 1
+  fi
+  SELECTED_ENTITY="${ENTITIES[$idx]}"
+}
+
+toggle_format() {
+  if [[ "$FORMAT" == "table" ]]; then
+    FORMAT="json"
+  else
+    FORMAT="table"
+  fi
+  echo "Формат вывода: $FORMAT"
+}
+
+menu_db_lists() {
+  while true; do
+    echo
+    echo "=== PostgreSQL: список записей (provider db, command list) ==="
+    local i
+    for i in "${!ENTITIES[@]}"; do
+      printf ' %2d) %s\n' "$((i + 1))" "${ENTITIES[$i]}"
+    done
+    echo "  0) Назад"
+    local choice
+    read -r -p "Выбери таблицу: " choice || return 0
+    case "$choice" in
+      0) return 0 ;;
+      ''|*[!0-9]*)
+        echo "Нужно ввести номер."
+        ;;
+      *)
+        local idx=$((choice - 1))
+        if (( idx >= 0 && idx < ${#ENTITIES[@]} )); then
+          run_action "PostgreSQL: список ${ENTITIES[$idx]}" \
+            -p db -c list --entity "${ENTITIES[$idx]}" -f "$FORMAT"
+        else
+          echo "Нет такого номера."
+        fi
+        ;;
+    esac
+  done
+}
+
+menu_service() {
+  while true; do
+    cat <<EOF
+
+=== Индексатор и аналитика (provider service) ===
+  1) status — статус индексатора
+  2) sync — синхронизация от последнего обработанного блока
+  3) sync --from/--to — синхронизация диапазона
+  4) sync --follow --iterations N — ограниченный follow
+  5) block --number — блок по номеру
+  6) block --hash — блок по хэшу
+  7) tx --hash — транзакция по хэшу
+  8) address --address — сводка по адресу
+  9) address --top — топ адресов
+ 10) transactions --address — транзакции адреса
+ 11) anomalies — сохранённые аномалии
+ 12) anomalies --detect — запустить детектор аномалий
+ 13) reorgs — реорганизации
+ 14) tokens — токены
+ 15) transfers --address — переводы токенов
+ 16) logs --contract — логи контракта
+ 17) speed --from/--to — скорость индексации
+  0) Назад
+EOF
+    local choice
+    read -r -p "Выбери команду: " choice || return 0
+    case "$choice" in
+      0) return 0 ;;
+      1) run_action "Статус индексатора" -p service -c status -f "$FORMAT" ;;
+      2) run_action "Синхронизация от последнего блока" -p service -c sync -f "$FORMAT" ;;
+      3)
+        ask "С какого блока (from)" || continue
+        local from="$REPLY"
+        ask "По какой блок (to)" || continue
+        run_action "Синхронизация $from..$REPLY" -p service -c sync --from "$from" --to "$REPLY" -f "$FORMAT"
+        ;;
+      4)
+        ask "Число проходов (iterations)" || continue
+        run_action "Follow на $REPLY проходов" -p service -c sync --follow --iterations "$REPLY" -f "$FORMAT"
+        ;;
+      5)
+        ask "Номер блока" || continue
+        run_action "Блок №$REPLY" -p service -c block --number "$REPLY" -f "$FORMAT"
+        ;;
+      6)
+        ask "Хэш блока" || continue
+        run_action "Блок по хэшу" -p service -c block --hash "$REPLY" -f "$FORMAT"
+        ;;
+      7)
+        ask "Хэш транзакции" || continue
+        run_action "Транзакция по хэшу" -p service -c tx --hash "$REPLY" -f "$FORMAT"
+        ;;
+      8)
+        ask "Адрес" || continue
+        run_action "Сводка по адресу" -p service -c address --address "$REPLY" -f "$FORMAT"
+        ;;
+      9)
+        ask "Сколько адресов показать (top)" || continue
+        run_action "Топ-$REPLY адресов" -p service -c address --top "$REPLY" -f "$FORMAT"
+        ;;
+      10)
+        ask "Адрес" || continue
+        run_action "Транзакции адреса" -p service -c transactions --address "$REPLY" -f "$FORMAT"
+        ;;
+      11) run_action "Сохранённые аномалии" -p service -c anomalies -f "$FORMAT" ;;
+      12) run_action "Детектор аномалий" -p service -c anomalies --detect -f "$FORMAT" ;;
+      13) run_action "Реорганизации" -p service -c reorgs -f "$FORMAT" ;;
+      14) run_action "Токены" -p service -c tokens -f "$FORMAT" ;;
+      15)
+        ask "Адрес" || continue
+        run_action "Переводы токенов" -p service -c transfers --address "$REPLY" -f "$FORMAT"
+        ;;
+      16)
+        ask "Адрес контракта" || continue
+        run_action "Логи контракта" -p service -c logs --contract "$REPLY" -f "$FORMAT"
+        ;;
+      17)
+        ask "Начало периода (ISO, например 2026-01-01T00:00:00)" || continue
+        local from_time="$REPLY"
+        ask "Конец периода (ISO)" || continue
+        run_action "Скорость индексации" -p service -c speed --from "$from_time" --to "$REPLY" -f "$FORMAT"
+        ;;
+      *) echo "Нет такого пункта." ;;
+    esac
+  done
+}
+
+menu_crud() {
+  while true; do
+    cat <<EOF
+
+=== CRUD: PostgreSQL / CSV / XML ===
+  1) PostgreSQL (db)
+  2) CSV (csv)
+  3) XML (xml)
+  0) Назад
+EOF
+    local provider_choice provider
+    read -r -p "Выбери провайдер: " provider_choice || return 0
+    case "$provider_choice" in
+      0) return 0 ;;
+      1) provider="db" ;;
+      2) provider="csv" ;;
+      3) provider="xml" ;;
+      *) echo "Нет такого пункта."; continue ;;
+    esac
+
+    choose_entity || continue
+    local entity="$SELECTED_ENTITY"
+
+    cat <<EOF
+
+Сущность: $entity (provider $provider)
+  1) list   — список записей
+  2) read   — чтение по id
+  3) create — создание
+  4) update — изменение
+  5) delete — удаление
+  0) Назад
+EOF
+    local op_choice command
+    read -r -p "Выбери операцию: " op_choice || return 0
+    case "$op_choice" in
+      0) continue ;;
+      1) command="list" ;;
+      2) command="read" ;;
+      3) command="create" ;;
+      4) command="update" ;;
+      5) command="delete" ;;
+      *) echo "Нет такого пункта."; continue ;;
+    esac
+
+    local cmd_args=(-p "$provider" -c "$command" --entity "$entity")
+    case "$command" in
+      read|delete)
+        ask "ID записи" || continue
+        cmd_args+=(--id "$REPLY")
+        ;;
+      create|update)
+        ask "Поля через запятую (например blockNumber=1,blockHash=0x01)" || continue
+        cmd_args+=(--args "$REPLY")
+        ;;
+    esac
+
+    if [[ "$command" == "create" || "$command" == "update" || "$command" == "delete" ]]; then
+      local history_choice
+      read -r -p "Записать операцию в историю MongoDB? [y/N]: " history_choice || history_choice=""
+      if [[ "$history_choice" =~ ^[YyДд]$ ]]; then
+        cmd_args+=(--history)
+      fi
+    fi
+
+    cmd_args+=(-f "$FORMAT")
+    run_action "$provider $command $entity" "${cmd_args[@]}"
+  done
+}
+
+menu_history() {
+  while true; do
+    cat <<EOF
+
+=== История изменений MongoDB (provider history) ===
+  1) list — все записи
+  2) list --entity — фильтр по сущности
+  3) count — количество записей
+  4) read --id — запись по UUID
+  5) delete --id — удалить запись по UUID
+  0) Назад
+EOF
+    local choice
+    read -r -p "Выбери команду: " choice || return 0
+    case "$choice" in
+      0) return 0 ;;
+      1) run_action "История: все записи" -p history -c list -f "$FORMAT" ;;
+      2)
+        choose_entity || continue
+        run_action "История: $SELECTED_ENTITY" -p history -c list --entity "$SELECTED_ENTITY" -f "$FORMAT"
+        ;;
+      3) run_action "История: количество" -p history -c count -f "$FORMAT" ;;
+      4)
+        ask "UUID записи" || continue
+        run_action "История: чтение записи" -p history -c read --id "$REPLY" -f "$FORMAT"
+        ;;
+      5)
+        ask "UUID записи" || continue
+        run_action "История: удаление записи" -p history -c delete --id "$REPLY" -f "$FORMAT"
+        ;;
+      *) echo "Нет такого пункта." ;;
+    esac
+  done
+}
+
+menu_eth() {
+  while true; do
+    cat <<EOF
+
+=== Ethereum JSON-RPC (provider eth) ===
+  1) head — последний блок
+  2) chain-id — идентификатор сети
+  3) block --number — блок по номеру
+  4) block --hash — блок по хэшу
+  5) tx --hash — транзакция по хэшу
+  6) logs --from/--to [--contract] — логи
+  0) Назад
+EOF
+    local choice
+    read -r -p "Выбери команду: " choice || return 0
+    case "$choice" in
+      0) return 0 ;;
+      1) run_action "Ethereum: head" -p eth -c head -f "$FORMAT" ;;
+      2) run_action "Ethereum: chain-id" -p eth -c chain-id -f "$FORMAT" ;;
+      3)
+        ask "Номер блока" || continue
+        run_action "Ethereum: блок №$REPLY" -p eth -c block --number "$REPLY" -f "$FORMAT"
+        ;;
+      4)
+        ask "Хэш блока" || continue
+        run_action "Ethereum: блок по хэшу" -p eth -c block --hash "$REPLY" -f "$FORMAT"
+        ;;
+      5)
+        ask "Хэш транзакции" || continue
+        run_action "Ethereum: транзакция" -p eth -c tx --hash "$REPLY" -f "$FORMAT"
+        ;;
+      6)
+        ask "С блока (from)" || continue
+        local from="$REPLY"
+        ask "По блок (to)" || continue
+        local to="$REPLY"
+        local contract
+        read -r -p "Адрес контракта (Enter — без фильтра): " contract || contract=""
+        local eth_args=(-p eth -c logs --from "$from" --to "$to")
+        if [[ -n "$contract" ]]; then
+          eth_args+=(--contract "$contract")
+        fi
+        eth_args+=(-f "$FORMAT")
+        run_action "Ethereum: логи $from..$to" "${eth_args[@]}"
+        ;;
+      *) echo "Нет такого пункта." ;;
+    esac
+  done
+}
+
+menu_manual() {
+  echo
+  echo "Введи аргументы для anal, например:"
+  echo "  -p db -c list --entity Anomaly -f json"
+  local line
+  read -r -p "anal " line || return 0
+  if [[ -z "$line" ]]; then
+    return 0
+  fi
+  local user_args=()
+  read -r -a user_args <<< "$line"
+  run_action "Произвольная команда" "${user_args[@]}"
+}
+
+interactive_menu() {
+  echo "BlockchainAnal: интерактивный режим"
+  echo "JAR: $JAR"
+  while true; do
+    cat <<EOF
+
+=== BlockchainAnal ===
+Формат вывода: $FORMAT
+  1) Статус индексатора
+  2) Индексатор (service): sync, block, tx, address, anomalies, reorgs, ...
+  3) PostgreSQL: список таблиц (list)
+  4) CRUD: PostgreSQL / CSV / XML
+  5) История изменений MongoDB
+  6) Ethereum JSON-RPC
+  7) Произвольная команда (ввести аргументы вручную)
+  f) Переключить формат вывода ($FORMAT)
+  0) Выход
+EOF
+    local choice
+    if ! read -r -p "Выбери пункт: " choice; then
+      echo
+      break
+    fi
+    case "$choice" in
+      1) run_action "Статус индексатора" -p service -c status -f "$FORMAT" ;;
+      2) menu_service ;;
+      3) menu_db_lists ;;
+      4) menu_crud ;;
+      5) menu_history ;;
+      6) menu_eth ;;
+      7) menu_manual ;;
+      f|F|а|А) toggle_format ;;
+      0|q|Q|й|Й|exit|quit) break ;;
+      "") ;;
+      *) echo "Нет такого пункта: $choice" ;;
+    esac
+  done
+  echo "Выход из BlockchainAnal."
+}
+
+interactive_menu

@@ -190,8 +190,11 @@ public class AnomalyDetector implements AutoCloseable {
                     existing.put(key, anomaly);
                     result.add(anomaly);
                     created++;
-                } else if (!Objects.equals(stored.getDescription(), anomaly.getDescription())) {
+                } else if (!Objects.equals(stored.getDescription(), anomaly.getDescription())
+                        || !Objects.equals(stored.getTransactionTxHash(),
+                        anomaly.getTransactionTxHash())) {
                     stored.setDescription(anomaly.getDescription());
+                    stored.setTransactionTxHash(anomaly.getTransactionTxHash());
                     Anomaly saved = anomalyProvider.saveRecord(stored);
                     existing.put(key, saved);
                     result.add(saved);
@@ -225,8 +228,7 @@ public class AnomalyDetector implements AutoCloseable {
                 continue;
             }
             if (transaction.getValue().compareTo(threshold) > 0) {
-                anomalies.add(new Anomaly(EntityType.TRANSACTION, transaction.getTxHash(),
-                        AnomalyType.SUSPICIOUS_VOLUME,
+                anomalies.add(transactionAnomaly(transaction, AnomalyType.SUSPICIOUS_VOLUME,
                         "Transaction value " + transaction.getValue().toPlainString()
                                 + " exceeds threshold " + threshold.toPlainString()));
             }
@@ -308,12 +310,17 @@ public class AnomalyDetector implements AutoCloseable {
                 matched = transaction.getToAddress();
             }
             if (matched != null) {
-                anomalies.add(new Anomaly(EntityType.TRANSACTION, transaction.getTxHash(),
-                        AnomalyType.MIXER_INTERACTION,
+                anomalies.add(transactionAnomaly(transaction, AnomalyType.MIXER_INTERACTION,
                         "Transaction interacts with mixer address " + matched));
             }
         }
         return anomalies;
+    }
+
+    private Anomaly transactionAnomaly(Transaction transaction, AnomalyType anomalyType,
+                                       String description) {
+        return new Anomaly(EntityType.TRANSACTION, transaction.getTxHash(),
+                anomalyType, description);
     }
 
     private String anomalyKey(Anomaly anomaly) {
