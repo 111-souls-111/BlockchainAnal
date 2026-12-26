@@ -19,6 +19,12 @@ PostgreSQL и MongoDB):
 
     docker compose run --rm app --provider service --command anomalies -f json
 
+Все тесты через Docker (без Java и Maven):
+
+    docker compose run --rm test
+
+Ожидается 546 тестов, 0 падений, 1 пропуск (сетевой Ethereum-тест).
+
 Только базы данных: docker compose up -d. Данные PostgreSQL/MongoDB, CSV/XML
 и логи сохраняются в именованных Docker volumes; docker compose down
 останавливает контейнеры, а docker compose down -v удаляет и данные.

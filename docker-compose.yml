@@ -33,6 +33,13 @@ services:
       retries: 20
       start_period: 5s
 
+  test:
+    profiles: ["test"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: test
+
   app:
     profiles: ["app"]
     build:

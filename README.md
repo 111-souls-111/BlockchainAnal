@@ -6,6 +6,9 @@
 Ethereum JSON-RPC, индексатор блоков с обработкой реорганизаций, сервисный слой
 аналитики, детектор аномалий и исполняемый JAR с командной строкой.
 
+Краткая инструкция для преподавателя по запуску и проверке —
+[TEACHER_GUIDE.md](TEACHER_GUIDE.md).
+
 ## Возможности
 
 - **Модель предметной области** — `Block`, `Transaction`, `Address`, `Token`,
@@ -138,6 +141,10 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
 `--version` и CRUD в CSV/XML во временном каталоге. Для ручной демонстрации
 без Docker можно использовать CSV/XML-провайдеры или H2.
 
+Тесты можно запустить и только через Docker (нужен лишь Docker с Compose):
+
+    docker compose run --rm test
+
 После `mvn clean package` в `target/` создаётся исполняемый JAR
 `blockchainAnal-1.0-SNAPSHOT.jar` (и исходный `original-*.jar`).
 JavaDoc генерируется в `target/reports/apidocs/index.html`.
@@ -205,10 +212,18 @@ JavaDoc генерируется в `target/reports/apidocs/index.html`.
 
 При первом запуске Compose соберёт образ приложения (`Dockerfile`), поднимет
 PostgreSQL и MongoDB, дождётся их готовности и откроет интерактивное меню `anal`.
-Повторный запуск идёт из готового образа; обновить образ после изменения кода:
+Повторный запуск идёт из готового образа; обновить образы после изменения кода:
 
-    docker compose build app
+    docker compose build app test
     docker compose run --rm app
+
+Запустить все тесты через Docker (Maven-контейнер, встроенные PostgreSQL и
+MongoDB, контейнеры баз запускать не нужно):
+
+    docker compose run --rm test
+
+Ожидаемый результат: `Tests run: 546, Failures: 0, Errors: 0, Skipped: 1`,
+`BUILD SUCCESS`.
 
 Разовая команда без меню — аргументы передаются `anal` и JAR:
 
@@ -231,7 +246,8 @@ PostgreSQL и MongoDB, дождётся их готовности и откро�
 Docker-образ многоэтапный: сборка выполняется в `maven:3.9-eclipse-temurin-17`,
 запуск — в `eclipse-temurin:17-jre-alpine` с JRE и Bash от пользователя `appuser`.
 Первый запуск требует интернет для скачивания образов и зависимостей Maven;
-тесты при сборке образа пропускаются (`scripts/check.sh` запускает их локально).
+тесты при сборке образа приложения пропускаются и запускаются отдельным
+сервисом `test` (profile `test`).
 
 ## Реляционная схема PostgreSQL
 
