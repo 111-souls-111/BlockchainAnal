@@ -4,7 +4,7 @@
 (CRUD CSV/XML/PostgreSQL, история в MongoDB, Ethereum JSON-RPC, индексатор,
 детектор аномалий).
 
-Репозиторий: <https://github.com/111-souls-111/BlockchainAnal>  
+Репозиторий: <https://github.com/111-souls-111/BlockchainAnal>
 Ветка для проверки: `main`.
 
 ## 1. Что понадобится
