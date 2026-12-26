@@ -60,10 +60,9 @@ data/block.csv, data/anomaly.xml; data/ исключён из Git.
 Таблицы PostgreSQL/H2 в схеме public: block, transaction, address, token,
 tokentransfer, logevent, anomaly, reorganization, indexerstatus.
 В PostgreSQL автоматически создаются реляционные ограничения (FK с
-ON DELETE CASCADE/RESTRICT, именованные UNIQUE, CHECK, NOT NULL) и
-идемпотентно мигрируют существующие данные; схема и ERD — docs/ERD.md,
-docs/uml/erd.png, редактируемый исходник ERD — docs/uml/erd.drawio
-(draw.io / diagrams.net). В H2 реляционные ограничения не применяются.
+ON DELETE CASCADE/RESTRICT/SET NULL, именованные UNIQUE, CHECK, NOT NULL) и
+идемпотентно мигрируют существующие данные; в H2 реляционные ограничения
+не применяются.
 Параметры MongoDB: mongo.uri, mongo.database, mongo.collection (по умолчанию
 mongodb://localhost:27017, blockchain.history).
 

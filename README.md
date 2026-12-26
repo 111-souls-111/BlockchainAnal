@@ -47,8 +47,7 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
   существующие данные (`address`, `token`, `tokentransfer.tokenId`,
   `anomaly.transactionTxHash`, `indexerstatus -1 → NULL`) перед добавлением
   ограничений; при дублях/сиротах изменения откатываются с явной ошибкой.
-  Схема и ERD — в [docs/ERD.md](docs/ERD.md) и
-  [docs/uml/erd.png](docs/uml/erd.png). Фабрика — `DatabaseProviderFactory`.
+  Фабрика — `DatabaseProviderFactory`.
 - **Ethereum JSON-RPC** — клиент `EthereumRpcClient` на `java.net.http.HttpClient`
   и Jackson (без web3j): `eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber`,
   `eth_getBlockByHash`, `eth_getTransactionReceipt`, `eth_getLogs`; маппинг блоков,
@@ -76,8 +75,7 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
   флагом `--history` для записи изменений в MongoDB, режимом
   `--follow`, кодами возврата 0/1/2, табличным выводом по умолчанию и выбором
   формата `--format table|json`, флагом `--verbose` для DEBUG в консоли.
-  Подробности — в [readme.txt](readme.txt); где физически лежат данные CRUD —
-  в [docs/DATA_LOCATIONS.md](docs/DATA_LOCATIONS.md).
+  Подробности — в [readme.txt](readme.txt).
 - **Тесты** — 546 модульных тестов JUnit 4 (1 пропускается по флагу интеграционного
   теста Ethereum): H2, встроенные PostgreSQL (zonky) и MongoDB
   (`mongo-java-server`), заглушки RPC; Docker для тестов не требуется.
@@ -143,11 +141,8 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
 После `mvn clean package` в `target/` создаётся исполняемый JAR
 `blockchainAnal-1.0-SNAPSHOT.jar` (и исходный `original-*.jar`).
 JavaDoc генерируется в `target/reports/apidocs/index.html`.
-Краткая сводка-шпаргалка по ЛР5–ЛР7 — в [docs/SUMMARY_LR5-LR7.md](docs/SUMMARY_LR5-LR7.md),
-ERD и описание реляционных ограничений/миграции — в [docs/ERD.md](docs/ERD.md),
-карта физического хранения данных и подключения в DBeaver — в
-[docs/DATA_LOCATIONS.md](docs/DATA_LOCATIONS.md), полная пошаговая инструкция
-запуска — в [docs/LAUNCH.md](docs/LAUNCH.md).
+Дополнительные материалы (ERD, инструкция запуска, шпаргалка) сохранены
+в ветке `develop` в каталоге `docs/`.
 
 Тесты автономны: MongoDB и PostgreSQL запускаются встроенно внутри тестового
 процесса. Сетевой интеграционный тест Ethereum (`EthereumRpcIntegrationTest`)
@@ -212,9 +207,7 @@ ERD и описание реляционных ограничений/мигра
 PostgreSQL доступен на `localhost:5432` (БД, пользователь и пароль — `blockchain`),
 MongoDB — на `localhost:27017`.
 
-## Реляционная схема PostgreSQL и ERD
-
-![ERD](docs/uml/erd.png)
+## Реляционная схема PostgreSQL
 
 - 9 таблиц: `block`, `transaction`, `address`, `token`, `tokentransfer`,
   `logevent`, `anomaly`, `reorganization`, `indexerstatus`;
@@ -243,10 +236,6 @@ MongoDB — на `localhost:27017`.
   инициализации таблиц через `db`-провайдер. Перед миграцией рабочей БД:
   `docker exec blockchain-postgres pg_dump -U blockchain -d blockchain -Fc > /tmp/backups/blockchain-before-fk.dump`.
 
-Подробное описание ограничений, ERD в Mermaid и SQL для проверки —
-в [docs/ERD.md](docs/ERD.md); редактируемый исходник диаграммы —
-[`docs/uml/erd.drawio`](docs/uml/erd.drawio) (draw.io / diagrams.net),
-PNG-диаграмма — `docs/uml/erd.png`.
 H2 используется как упрощённый SQL-режим для демонстрации без Docker:
 `RelationalSchemaManager` применяет FK/UNIQUE/CHECK только к PostgreSQL.
 
