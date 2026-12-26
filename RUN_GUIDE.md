@@ -1,4 +1,4 @@
-# Инструкция для преподавателя по запуску BlockchainAnal
+# Инструкция по запуску BlockchainAnal
 
 Проект: учебная Java-библиотека и CLI для анализа блокчейн-данных Ethereum
 (CRUD CSV/XML/PostgreSQL, история в MongoDB, Ethereum JSON-RPC, индексатор,
