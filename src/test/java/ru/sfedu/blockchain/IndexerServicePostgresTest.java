@@ -19,6 +19,8 @@ import ru.sfedu.blockchain.beans.Reorganization;
 import ru.sfedu.blockchain.beans.Token;
 import ru.sfedu.blockchain.beans.TokenTransfer;
 import ru.sfedu.blockchain.beans.Transaction;
+import ru.sfedu.blockchain.beans.enums.AnomalyType;
+import ru.sfedu.blockchain.beans.enums.EntityType;
 import ru.sfedu.blockchain.db.DatabaseConfig;
 import ru.sfedu.blockchain.db.DatabaseProviderFactory;
 import ru.sfedu.blockchain.db.DbConnectionFactory;
@@ -190,6 +192,10 @@ public class IndexerServicePostgresTest extends TestBase {
         assertEquals(1L, tokenProvider.count());
         assertEquals(1L, transferProvider.count());
         assertTrue(addressProvider.existsBy("address", ADDRESS_CONTRACT));
+        anomalyProvider.saveRecord(new Anomaly(
+                EntityType.TRANSACTION, "0xtx1",
+                AnomalyType.SUSPICIOUS_VOLUME, "tx anomaly"));
+        assertEquals(1L, anomalyProvider.count());
 
         rpc.putBlock(block(1, "0xb1-new", "0xb0", 1_700_000_012L, "0xtx2"));
         rpc.putReceipt(receipt("0xtx2", true,
@@ -210,14 +216,43 @@ public class IndexerServicePostgresTest extends TestBase {
         assertEquals(1L, transferProvider.count());
         assertEquals(ADDRESS_CONTRACT_NEW, transferProvider.findAll().get(0).getContractAddress());
         assertEquals(1L, logProvider.count());
+        assertEquals(0L, anomalyProvider.count());
         assertEquals(1L, reorganizationProvider.count());
         Reorganization reorganization = reorganizationProvider.findAll().get(0);
+        assertEquals(Long.valueOf(1L), reorganization.getBlockNumber());
         assertEquals("0xb1", reorganization.getOldHash());
         assertEquals("0xb1-new", reorganization.getNewHash());
+        assertEquals(1L, stateStore.lastProcessedBlock(-1L));
         assertFalse(tokenProvider.existsBy("contractAddress", ADDRESS_CONTRACT));
         assertFalse(addressProvider.existsBy("address", ADDRESS_CONTRACT));
         assertTrue(addressProvider.existsBy("address", ADDRESS_CONTRACT_NEW));
         assertEquals(3L, addressProvider.count());
+    }
+
+    @Test
+    public void testRepeatedReorgAtSameHeightSucceedsUnderForeignKeys() {
+        rpc.putBlock(block(0, "0xb0", "0xgenesis", 1_699_999_988L));
+        rpc.putBlock(block(1, "0xb1", "0xb0", 1_700_000_000L, "0xtx1"));
+        rpc.putReceipt(receipt("0xtx1", true));
+        assertTrue(indexer.sync(0, 1).isSuccess());
+        rpc.putBlock(block(1, "0xb1-new", "0xb0", 1_700_000_012L, "0xtx2"));
+        rpc.putReceipt(receipt("0xtx2", true));
+        assertTrue(indexer.syncFromLast().isSuccess());
+
+        rpc.putBlock(block(1, "0xb1-newer", "0xb0", 1_700_000_024L, "0xtx3"));
+        rpc.putReceipt(receipt("0xtx3", true));
+        IndexingResult result = indexer.syncFromLast();
+
+        assertTrue(result.isSuccess());
+        assertEquals(1, result.getBlocksRolledBack());
+        assertEquals("0xb1-newer",
+                blockProvider.findOneBy("blockNumber", 1L).get().getBlockHash());
+        assertEquals("0xtx3", transactionProvider.findAll().get(0).getTxHash());
+        assertEquals(1L, reorganizationProvider.count());
+        Reorganization reorganization = reorganizationProvider.findAll().get(0);
+        assertEquals("0xb1-new", reorganization.getOldHash());
+        assertEquals("0xb1-newer", reorganization.getNewHash());
+        assertEquals(1L, stateStore.lastProcessedBlock(-1L));
     }
 
     private JsonNode block(long number, String hash, String parentHash,

@@ -340,6 +340,7 @@ public class IndexerServiceTest extends TestBase {
         assertEquals(3, rpc.blockCalls.get());
         assertEquals(IndexerState.ERROR, stateStore.state(IndexerState.SYNCING));
         assertEquals(-1L, stateStore.lastProcessedBlock(-99L));
+        assertEquals(null, stateStore.load().get().getLastProcessedBlock());
         assertEquals(0L, blockProvider.count());
     }
 

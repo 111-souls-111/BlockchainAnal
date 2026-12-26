@@ -183,6 +183,7 @@ final class RelationalSchemaManager {
     }
 
     private static void migrateAnomaly(Connection connection) throws SQLException {
+        initializeParent(connection, Transaction.class);
         ensureNotNull(connection, "anomaly", "entityType");
         ensureNotNull(connection, "anomaly", "entityId");
         ensureNotNull(connection, "anomaly", "anomalyType");
@@ -191,24 +192,87 @@ final class RelationalSchemaManager {
                 "\"entityType\" IN ('BLOCK', 'TRANSACTION', 'ADDRESS')");
         ensureCheckConstraint(connection, "ck_anomaly_anomaly_type", "anomaly",
                 "\"anomalyType\" IN ('SUSPICIOUS_VOLUME', 'MIXER_INTERACTION', 'HIGH_FREQUENCY')");
+        executeUpdate(connection, "UPDATE \"anomaly\" a SET \"transactionTxHash\" = a.\"entityId\" "
+                + "WHERE a.\"entityType\" = 'TRANSACTION' AND a.\"transactionTxHash\" IS NULL "
+                + "AND EXISTS (SELECT 1 FROM \"transaction\" t WHERE t.\"txHash\" = a.\"entityId\")");
+        long invalidAnomalies = queryLong(connection,
+                "SELECT COUNT(*) FROM \"anomaly\" a WHERE "
+                        + "(a.\"entityType\" = 'TRANSACTION' AND (a.\"transactionTxHash\" IS NULL "
+                        + "OR a.\"transactionTxHash\" <> a.\"entityId\" "
+                        + "OR NOT EXISTS (SELECT 1 FROM \"transaction\" t "
+                        + "WHERE t.\"txHash\" = a.\"transactionTxHash\"))) "
+                        + "OR (a.\"entityType\" <> 'TRANSACTION' "
+                        + "AND a.\"transactionTxHash\" IS NOT NULL)");
+        if (invalidAnomalies > 0) {
+            log.error("migrateAnomaly[1]: error - " + invalidAnomalies
+                    + " anomaly rows violate TRANSACTION reference invariant.");
+            throw new DataProviderException("Cannot migrate anomaly: " + invalidAnomalies
+                    + " row(s) reference missing transactions or set transactionTxHash "
+                    + "for non-TRANSACTION entity");
+        }
+        ensureCheckConstraint(connection, "ck_anomaly_transaction_reference", "anomaly",
+                "(\"entityType\" = 'TRANSACTION' AND \"transactionTxHash\" IS NOT NULL "
+                        + "AND \"transactionTxHash\" = \"entityId\") OR "
+                        + "(\"entityType\" <> 'TRANSACTION' AND \"transactionTxHash\" IS NULL)");
         ensureIndex(connection, "idx_anomaly_entity", "anomaly", "entityType", "entityId");
+        ensureIndex(connection, "idx_anomaly_transaction", "anomaly", "transactionTxHash");
+        ensureForeignKey(connection, "fk_anomaly_transaction", "anomaly", "transactionTxHash",
+                "transaction", "txHash", "CASCADE");
     }
 
     private static void migrateReorganization(Connection connection) throws SQLException {
+        initializeParent(connection, Block.class);
         ensureNotNull(connection, "reorganization", "blockNumber");
         ensureNotNull(connection, "reorganization", "oldHash");
         ensureCheckConstraint(connection, "ck_reorganization_block_number_non_negative",
                 "reorganization", "\"blockNumber\" >= 0");
+        long orphanReorganizations = queryLong(connection,
+                "SELECT COUNT(*) FROM \"reorganization\" r WHERE NOT EXISTS "
+                        + "(SELECT 1 FROM \"block\" b WHERE b.\"blockNumber\" = r.\"blockNumber\")");
+        if (orphanReorganizations > 0) {
+            log.error("migrateReorganization[1]: error - " + orphanReorganizations
+                    + " reorganization rows reference missing blocks.");
+            throw new DataProviderException("Cannot migrate reorganization: "
+                    + orphanReorganizations + " row(s) reference missing block numbers");
+        }
         ensureIndex(connection, "idx_reorganization_old_hash", "reorganization", "oldHash");
+        ensureIndex(connection, "idx_reorganization_new_hash", "reorganization", "newHash");
+        ensureForeignKey(connection, "fk_reorganization_block", "reorganization",
+                "blockNumber", "block", "blockNumber", "CASCADE");
     }
 
     private static void migrateIndexerStatus(Connection connection) throws SQLException {
-        ensureNotNull(connection, "indexerstatus", "lastProcessedBlock");
+        initializeParent(connection, Block.class);
+        ensureNullable(connection, "indexerstatus", "lastProcessedBlock");
+        executeUpdate(connection, "UPDATE \"indexerstatus\" SET \"lastProcessedBlock\" = NULL "
+                + "WHERE \"lastProcessedBlock\" < 0");
+        long orphanStatuses = queryLong(connection,
+                "SELECT COUNT(*) FROM \"indexerstatus\" s WHERE s.\"lastProcessedBlock\" IS NOT NULL "
+                        + "AND NOT EXISTS (SELECT 1 FROM \"block\" b "
+                        + "WHERE b.\"blockNumber\" = s.\"lastProcessedBlock\")");
+        if (orphanStatuses > 0) {
+            log.error("migrateIndexerStatus[1]: error - " + orphanStatuses
+                    + " indexer status rows reference missing blocks.");
+            throw new DataProviderException("Cannot migrate indexerstatus: "
+                    + orphanStatuses + " row(s) reference missing block numbers");
+        }
         ensureNotNull(connection, "indexerstatus", "status");
+        String blockCheck = "\"lastProcessedBlock\" IS NULL OR \"lastProcessedBlock\" >= 0";
+        String existingCheck = constraintDefinition(connection, "indexerstatus",
+                "ck_indexerstatus_block_non_negative");
+        if (existingCheck != null && !checkDefinitionMatches(existingCheck, blockCheck)) {
+            execute(connection, "ALTER TABLE \"indexerstatus\" DROP CONSTRAINT "
+                    + "\"ck_indexerstatus_block_non_negative\"");
+            log.debug("migrateIndexerStatus[2]: replaced outdated block check constraint.");
+        }
         ensureCheckConstraint(connection, "ck_indexerstatus_block_non_negative",
-                "indexerstatus", "\"lastProcessedBlock\" >= -1");
+                "indexerstatus", blockCheck);
         ensureCheckConstraint(connection, "ck_indexerstatus_state", "indexerstatus",
                 "\"status\" IN ('SYNCING', 'LAG', 'ERROR')");
+        ensureIndex(connection, "idx_indexerstatus_last_processed_block", "indexerstatus",
+                "lastProcessedBlock");
+        ensureForeignKey(connection, "fk_indexerstatus_block", "indexerstatus",
+                "lastProcessedBlock", "block", "blockNumber", "SET NULL");
     }
 
     private static <T extends BaseEntity> void initializeParent(Connection connection, Class<T> parentClass) {
@@ -262,6 +326,24 @@ final class RelationalSchemaManager {
                 + "AND (tt.\"tokenId\" IS NULL OR tt.\"tokenId\" <> k.\"id\")";
         int updated = executeUpdate(connection, sql);
         log.debug("synchronizeTransferTokenIds[1]: updated=" + updated);
+    }
+
+    private static void ensureNullable(Connection connection, String table, String column)
+            throws SQLException {
+        String sql = "SELECT is_nullable FROM information_schema.columns "
+                + "WHERE table_schema = current_schema() AND table_name = ? AND column_name = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, table);
+            statement.setString(2, column);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                if (resultSet.next() && "YES".equalsIgnoreCase(resultSet.getString(1))) {
+                    return;
+                }
+            }
+        }
+        execute(connection, "ALTER TABLE " + quote(table) + " ALTER COLUMN " + quote(column)
+                + " DROP NOT NULL");
+        log.debug("ensureNullable[1]: " + table + "." + column + " is nullable.");
     }
 
     private static void ensureNotNull(Connection connection, String table, String column)
@@ -357,6 +439,42 @@ final class RelationalSchemaManager {
             try (ResultSet resultSet = statement.executeQuery()) {
                 return resultSet.next() && resultSet.getLong(1) > 0;
             }
+        }
+    }
+
+    private static String constraintDefinition(Connection connection, String table,
+                                               String constraintName) throws SQLException {
+        String sql = "SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c "
+                + "JOIN pg_class t ON t.oid = c.conrelid "
+                + "JOIN pg_namespace n ON n.oid = t.relnamespace "
+                + "WHERE n.nspname = current_schema() AND t.relname = ? AND c.conname = ?";
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setString(1, table);
+            statement.setString(2, constraintName);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next() ? resultSet.getString(1) : null;
+            }
+        }
+    }
+
+    private static boolean checkDefinitionMatches(String definition, String expression) {
+        String actual = normalizeSql(definition);
+        if (actual.startsWith("check")) {
+            actual = actual.substring("check".length());
+        }
+        return actual.equals(normalizeSql(expression));
+    }
+
+    private static String normalizeSql(String value) {
+        return value.toLowerCase(Locale.ROOT)
+                .replaceAll("[\\s\"()]", "");
+    }
+
+    private static long queryLong(Connection connection, String sql) throws SQLException {
+        log.debug("queryLong[1]: " + sql);
+        try (Statement statement = connection.createStatement();
+             ResultSet resultSet = statement.executeQuery(sql)) {
+            return resultSet.next() ? resultSet.getLong(1) : 0L;
         }
     }
 

@@ -138,6 +138,7 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
             }
             try (Statement statement = connection.createStatement()) {
                 statement.execute(createSql);
+                ensureColumns(statement);
                 migrateDecimalColumns(statement);
                 migrateTextColumns(statement);
                 createIndexes(statement);
@@ -451,6 +452,19 @@ public class JdbcDataProvider<T extends BaseEntity> implements IQueryProvider<T>
         } catch (SQLException ex) {
             log.error("close[3]: error - cannot close database connection", ex);
             throw new DataProviderException("Cannot close database connection", ex);
+        }
+    }
+
+    private void ensureColumns(Statement statement) throws SQLException {
+        for (String column : columns) {
+            if (ID_COLUMN.equals(column)) {
+                continue;
+            }
+            String sql = "ALTER TABLE " + quote(tableName) + " ADD COLUMN IF NOT EXISTS "
+                    + quote(column) + " "
+                    + sqlType(column, properties.get(column).getPropertyType());
+            statement.execute(sql);
+            log.debug("ensureColumns[1]: column " + tableName + "." + column + " ready.");
         }
     }
 

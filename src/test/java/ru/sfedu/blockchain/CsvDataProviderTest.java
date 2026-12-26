@@ -195,7 +195,26 @@ public class CsvDataProviderTest extends TestBase {
             assertEquals(EntityType.ADDRESS, found.getEntityType());
             assertEquals(AnomalyType.HIGH_FREQUENCY, found.getAnomalyType());
             assertEquals("0xaddr", found.getEntityId());
+            assertNull(found.getTransactionTxHash());
             assertEquals("too many transfers", found.getDescription());
+        } finally {
+            anomalyProvider.close();
+        }
+    }
+
+    @Test
+    public void testTransactionAnomalyReferenceRoundtrip() throws IOException {
+        Path anomalyFile = temporaryFolder.newFolder("anomaly-tx").toPath().resolve("anomaly.csv");
+        CsvDataProvider<Anomaly> anomalyProvider = new CsvDataProvider<>(Anomaly.class, anomalyFile);
+        anomalyProvider.initDataSource();
+        try {
+            Anomaly saved = anomalyProvider.saveRecord(new Anomaly(EntityType.TRANSACTION, "0xtx",
+                    AnomalyType.SUSPICIOUS_VOLUME, "large value"));
+
+            Anomaly found = anomalyProvider.getRecordById(saved.getId()).get();
+
+            assertEquals("0xtx", found.getEntityId());
+            assertEquals("0xtx", found.getTransactionTxHash());
         } finally {
             anomalyProvider.close();
         }

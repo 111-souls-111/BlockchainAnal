@@ -39,11 +39,15 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
   по ключевым колонкам. Длинные данные логов (`logevent.data`) хранятся в `TEXT`,
   старая схема `VARCHAR(2048)` автоматически мигрирует при инициализации.
   Для PostgreSQL `RelationalSchemaManager` идемпотентно добавляет реляционную
-  целостность: 11 именованных FK с `ON DELETE CASCADE`/`RESTRICT`, 5 именованных
-  `UNIQUE CONSTRAINT`, 11 `CHECK`, `NOT NULL` и индексы, а также бэкфилит
-  существующие данные (`address`, `token`, `tokentransfer.tokenId`) перед
-  добавлением ограничений; при дублях/сиротах изменения откатываются с явной
-  ошибкой. Схема и ERD — в [docs/ERD.md](docs/ERD.md) и
+  целостность: 14 именованных FK с `ON DELETE CASCADE`/`RESTRICT`/`SET NULL`
+  (включая `anomaly.transactionTxHash → transaction.txHash`,
+  `reorganization.blockNumber → block.blockNumber` и
+  `indexerstatus.lastProcessedBlock → block.blockNumber`), 5 именованных
+  `UNIQUE CONSTRAINT`, 12 `CHECK`, `NOT NULL` и индексы, а также бэкфилит
+  существующие данные (`address`, `token`, `tokentransfer.tokenId`,
+  `anomaly.transactionTxHash`, `indexerstatus -1 → NULL`) перед добавлением
+  ограничений; при дублях/сиротах изменения откатываются с явной ошибкой.
+  Схема и ERD — в [docs/ERD.md](docs/ERD.md) и
   [docs/uml/erd.png](docs/uml/erd.png). Фабрика — `DatabaseProviderFactory`.
 - **Ethereum JSON-RPC** — клиент `EthereumRpcClient` на `java.net.http.HttpClient`
   и Jackson (без web3j): `eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber`,
@@ -74,7 +78,7 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
   формата `--format table|json`, флагом `--verbose` для DEBUG в консоли.
   Подробности — в [readme.txt](readme.txt); где физически лежат данные CRUD —
   в [docs/DATA_LOCATIONS.md](docs/DATA_LOCATIONS.md).
-- **Тесты** — 530 модульных тестов JUnit 4 (1 пропускается по флагу интеграционного
+- **Тесты** — 546 модульных тестов JUnit 4 (1 пропускается по флагу интеграционного
   теста Ethereum): H2, встроенные PostgreSQL (zonky) и MongoDB
   (`mongo-java-server`), заглушки RPC; Docker для тестов не требуется.
   В PostgreSQL-тестах дополнительно проверяются FK/UNIQUE/CHECK, каскады,
@@ -126,6 +130,15 @@ Ethereum JSON-RPC, индексатор блоков с обработкой р�
     mvn clean test
     mvn clean package
     mvn javadoc:javadoc
+
+Самая быстрая проверка всего проекта одной командой (Docker, PostgreSQL и MongoDB
+не нужны — тесты поднимают встроенные БД, а smoke-тест использует CSV/XML):
+
+    ./scripts/check.sh
+
+Скрипт выполняет `mvn clean package` (сборка JAR и все тесты), проверяет
+`--version` и CRUD в CSV/XML во временном каталоге. Для ручной демонстрации
+без Docker можно использовать CSV/XML-провайдеры или H2.
 
 После `mvn clean package` в `target/` создаётся исполняемый JAR
 `blockchainAnal-1.0-SNAPSHOT.jar` (и исходный `original-*.jar`).
@@ -205,17 +218,26 @@ MongoDB — на `localhost:27017`.
 
 - 9 таблиц: `block`, `transaction`, `address`, `token`, `tokentransfer`,
   `logevent`, `anomaly`, `reorganization`, `indexerstatus`;
-- 11 FK: `transaction → block/address`, `logevent → transaction/address`,
-  `token → address`, `tokentransfer → transaction/token/address`; удаление блока
-  каскадно удаляет транзакции/логи/переводы, используемые `address`/`token`
-  защищены `ON DELETE RESTRICT`;
+- 14 именованных FK: `transaction → block/address`, `logevent → transaction/address`,
+  `token → address`, `tokentransfer → transaction/token/address`,
+  `anomaly.transactionTxHash → transaction.txHash` (nullable, `CASCADE`),
+  `reorganization.blockNumber → block.blockNumber` (`CASCADE`),
+  `indexerstatus.lastProcessedBlock → block.blockNumber` (nullable, `SET NULL`);
+  удаление блока каскадно удаляет зависимые строки, используемые
+  `address`/`token` защищены `ON DELETE RESTRICT`;
 - 5 именованных `UNIQUE`: `uq_block_block_number`, `uq_block_block_hash`,
   `uq_transaction_tx_hash`, `uq_address_address`, `uq_token_contract_address`;
-- 11 `CHECK`: неотрицательные номера блоков/значения/суммы/decimals,
-  допустимые enum-значения `anomaly`/`indexerstatus`, `lastProcessedBlock >= -1`;
+- 12 `CHECK`: неотрицательные номера блоков/значения/суммы/decimals,
+  допустимые enum-значения `anomaly`/`indexerstatus`,
+  `lastProcessedBlock IS NULL OR lastProcessedBlock >= 0`, а также
+  `ck_anomaly_transaction_reference` (у `TRANSACTION`-аномалии
+  `transactionTxHash = entityId`, у остальных типов — `NULL`);
 - миграция `RelationalSchemaManager` выполняется в транзакции идемпотентно:
-  сначала бэкфил `address`/`token`/`tokentransfer.tokenId`, затем ограничения;
-  дубли и сиротские ссылки приводят к `DataProviderException` с откатом;
+  добавляет отсутствующую колонку `anomaly.transactionTxHash`, бэкфилит
+  `address`/`token`/`tokentransfer.tokenId`/`anomaly.transactionTxHash`,
+  снимает `NOT NULL` с `indexerstatus.lastProcessedBlock` и превращает `-1`
+  в `NULL`, затем добавляет ограничения; дубли и сиротские ссылки приводят
+  к `DataProviderException` с откатом;
 - полная миграция существующей БД выполняется при инициализации всех таблиц
   (`--provider service ...`, в частности `service status`) или по мере
   инициализации таблиц через `db`-провайдер. Перед миграцией рабочей БД:
@@ -231,7 +253,12 @@ H2 используется как упрощённый SQL-режим для д
 ## CLI
 
 Краткая справка и примеры команд находятся в [readme.txt](readme.txt).
-Основные вызовы:
+Для частого запуска есть обёртка `scripts/anal` (симлинк `~/.local/bin/anal`):
+`anal` без аргументов открывает интерактивное меню с циклом выбора команд
+(статус индексатора, `service`, список таблиц PostgreSQL, CRUD `db`/`csv`/`xml`,
+история MongoDB, Ethereum JSON-RPC, ручной ввод аргументов и переключение
+формата `table`/`json`); `anal -p service -c status -f json` выполняет
+команду один раз, как раньше. Основные вызовы:
 
     java -jar target/blockchainAnal-1.0-SNAPSHOT.jar --help
 

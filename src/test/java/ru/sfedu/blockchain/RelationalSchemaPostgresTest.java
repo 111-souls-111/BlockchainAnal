@@ -16,6 +16,9 @@ import ru.sfedu.blockchain.beans.Reorganization;
 import ru.sfedu.blockchain.beans.Token;
 import ru.sfedu.blockchain.beans.TokenTransfer;
 import ru.sfedu.blockchain.beans.Transaction;
+import ru.sfedu.blockchain.beans.enums.AnomalyType;
+import ru.sfedu.blockchain.beans.enums.EntityType;
+import ru.sfedu.blockchain.beans.enums.IndexerState;
 import ru.sfedu.blockchain.dataprovider.DataProviderException;
 import ru.sfedu.blockchain.db.DatabaseConfig;
 import ru.sfedu.blockchain.db.DbConnectionFactory;
@@ -63,7 +66,10 @@ public class RelationalSchemaPostgresTest extends TestBase {
             "tokentransfer.fk_tokentransfer_token_id",
             "tokentransfer.fk_tokentransfer_token_contract",
             "tokentransfer.fk_tokentransfer_from_address",
-            "tokentransfer.fk_tokentransfer_to_address"
+            "tokentransfer.fk_tokentransfer_to_address",
+            "anomaly.fk_anomaly_transaction",
+            "reorganization.fk_reorganization_block",
+            "indexerstatus.fk_indexerstatus_block"
     };
 
     private static final String[] EXPECTED_UNIQUE_CONSTRAINTS = {
@@ -143,6 +149,9 @@ public class RelationalSchemaPostgresTest extends TestBase {
         assertEquals("RESTRICT", deleteRules.get("fk_tokentransfer_token_contract"));
         assertEquals("RESTRICT", deleteRules.get("fk_tokentransfer_from_address"));
         assertEquals("RESTRICT", deleteRules.get("fk_tokentransfer_to_address"));
+        assertEquals("CASCADE", deleteRules.get("fk_anomaly_transaction"));
+        assertEquals("CASCADE", deleteRules.get("fk_reorganization_block"));
+        assertEquals("SET NULL", deleteRules.get("fk_indexerstatus_block"));
 
         assertEquals("NO", columnIsNullable("address", "address"));
         assertEquals("NO", columnIsNullable("block", "blockNumber"));
@@ -159,6 +168,8 @@ public class RelationalSchemaPostgresTest extends TestBase {
         assertEquals("NO", columnIsNullable("tokentransfer", "fromAddress"));
         assertEquals("NO", columnIsNullable("tokentransfer", "toAddress"));
         assertEquals("NO", columnIsNullable("tokentransfer", "amount"));
+        assertEquals("YES", columnIsNullable("anomaly", "transactionTxHash"));
+        assertEquals("YES", columnIsNullable("indexerstatus", "lastProcessedBlock"));
 
         Set<String> transferIndexes = indexNames("tokentransfer");
         assertTrue(transferIndexes.contains("idx_tokentransfer_token_id"));
@@ -166,7 +177,45 @@ public class RelationalSchemaPostgresTest extends TestBase {
         assertTrue(constraintsByType("CHECK").contains(
                 "tokentransfer.ck_tokentransfer_amount_non_negative"));
         assertTrue(constraintsByType("CHECK").contains("anomaly.ck_anomaly_entity_type"));
+        assertTrue(constraintsByType("CHECK").contains("anomaly.ck_anomaly_transaction_reference"));
         assertTrue(constraintsByType("CHECK").contains("indexerstatus.ck_indexerstatus_state"));
+        assertTrue(constraintsByType("CHECK").contains("indexerstatus.ck_indexerstatus_block_non_negative"));
+        assertTrue(indexNames("anomaly").contains("idx_anomaly_transaction"));
+        assertTrue(indexNames("reorganization").contains("idx_reorganization_new_hash"));
+        assertTrue(indexNames("indexerstatus").contains("idx_indexerstatus_last_processed_block"));
+    }
+
+    @Test
+    public void testSemanticForeignKeysCascadeAndSetNull() {
+        initAllProviders();
+        seedGraph();
+        anomalyProvider.saveRecord(new Anomaly(EntityType.TRANSACTION, "0xtx1",
+                AnomalyType.SUSPICIOUS_VOLUME, "tx anomaly"));
+        reorganizationProvider.saveRecord(new Reorganization(1L, "0xblock1", "0xnew"));
+        indexerStatusProvider.saveRecord(new IndexerStatus(1L, IndexerState.SYNCING));
+
+        Block block = blockProvider.findOneBy("blockNumber", 1L).get();
+        assertTrue(blockProvider.deleteRecord(block));
+
+        assertEquals(0L, transactionProvider.count());
+        assertEquals(0L, anomalyProvider.count());
+        assertEquals(0L, reorganizationProvider.count());
+        assertEquals(1L, indexerStatusProvider.count());
+        assertEquals(null, indexerStatusProvider.findAll().get(0).getLastProcessedBlock());
+    }
+
+    @Test
+    public void testAnomalyTransactionForeignKeyRejectsMissingTransaction() {
+        initAllProviders();
+        seedGraph();
+
+        Anomaly stored = anomalyProvider.saveRecord(new Anomaly(EntityType.TRANSACTION, "0xtx1",
+                AnomalyType.HIGH_FREQUENCY, "high frequency"));
+        assertEquals("0xtx1", stored.getTransactionTxHash());
+        assertFailure("fk_anomaly_transaction", () -> anomalyProvider.saveRecord(new Anomaly(
+                EntityType.TRANSACTION, "0xmissing",
+                AnomalyType.HIGH_FREQUENCY, "missing")));
+        assertEquals(1L, anomalyProvider.count());
     }
 
     @Test
@@ -254,6 +303,17 @@ public class RelationalSchemaPostgresTest extends TestBase {
         assertSqlFailure("ck_anomaly_entity_type",
                 "INSERT INTO \"anomaly\" (\"entityType\", \"entityId\", \"anomalyType\", "
                         + "\"description\") VALUES ('INVALID', 'x', 'HIGH_FREQUENCY', 'invalid')");
+        assertSqlFailure("ck_anomaly_transaction_reference",
+                "INSERT INTO \"anomaly\" (\"entityType\", \"entityId\", \"anomalyType\", "
+                        + "\"description\", \"transactionTxHash\") "
+                        + "VALUES ('TRANSACTION', '0xtx1', 'HIGH_FREQUENCY', 'missing link', NULL)");
+        assertSqlFailure("ck_anomaly_transaction_reference",
+                "INSERT INTO \"anomaly\" (\"entityType\", \"entityId\", \"anomalyType\", "
+                        + "\"description\", \"transactionTxHash\") "
+                        + "VALUES ('ADDRESS', '0xaddr', 'HIGH_FREQUENCY', 'wrong link', '0xtx1')");
+        assertSqlFailure("ck_indexerstatus_block_non_negative",
+                "INSERT INTO \"indexerstatus\" (\"lastProcessedBlock\", \"status\") "
+                        + "VALUES (-1, 'SYNCING')");
         assertSqlFailure("ck_indexerstatus_state",
                 "INSERT INTO \"indexerstatus\" (\"lastProcessedBlock\", \"status\") "
                         + "VALUES (1, 'INVALID')");
@@ -404,6 +464,76 @@ public class RelationalSchemaPostgresTest extends TestBase {
     }
 
     @Test
+    public void testLegacySemanticTablesMigrateAndNormalizeIndexerStatus() throws SQLException {
+        createLegacyTables();
+        createLegacySemanticTables();
+        executeUpdate("INSERT INTO \"block\" (\"blockNumber\", \"blockHash\") "
+                + "VALUES (10, '0xblock10')");
+        executeUpdate("INSERT INTO \"transaction\" (\"txHash\", \"blockNumber\", \"fromAddress\", "
+                + "\"toAddress\", \"value\") VALUES ('0xtxlegacy', 10, '0xfromLegacy', "
+                + "'0xtoLegacy', 1.5)");
+        executeUpdate("INSERT INTO \"anomaly\" (\"entityType\", \"entityId\", \"anomalyType\", "
+                + "\"description\") VALUES ('ADDRESS', '0xaddr', 'HIGH_FREQUENCY', 'address')");
+        executeUpdate("INSERT INTO \"anomaly\" (\"entityType\", \"entityId\", \"anomalyType\", "
+                + "\"description\") VALUES ('TRANSACTION', '0xtxlegacy', "
+                + "'SUSPICIOUS_VOLUME', 'transaction')");
+        executeUpdate("INSERT INTO \"reorganization\" (\"blockNumber\", \"oldHash\", \"newHash\") "
+                + "VALUES (10, '0xold', '0xblock10')");
+        executeUpdate("INSERT INTO \"indexerstatus\" (\"lastProcessedBlock\", \"status\") "
+                + "VALUES (-1, 'SYNCING')");
+
+        initAllProviders();
+
+        assertEquals(2L, anomalyProvider.count());
+        Anomaly transactionAnomaly = anomalyProvider.findOneBy("entityId", "0xtxlegacy").get();
+        assertEquals("0xtxlegacy", transactionAnomaly.getTransactionTxHash());
+        Anomaly addressAnomaly = anomalyProvider.findOneBy("entityId", "0xaddr").get();
+        assertEquals(null, addressAnomaly.getTransactionTxHash());
+        assertEquals(1L, reorganizationProvider.count());
+        assertEquals(1L, indexerStatusProvider.count());
+        assertEquals(null, indexerStatusProvider.findAll().get(0).getLastProcessedBlock());
+        assertEquals("YES", columnIsNullable("anomaly", "transactionTxHash"));
+        assertEquals("YES", columnIsNullable("indexerstatus", "lastProcessedBlock"));
+
+        String blockCheck = constraintDefinition("indexerstatus",
+                "ck_indexerstatus_block_non_negative");
+        assertNotNull(blockCheck);
+        assertTrue(blockCheck.contains("IS NULL"));
+        assertTrue(blockCheck.contains(">= 0"));
+        assertFalse(blockCheck.contains(">= -1"));
+        assertTrue(constraintsByType("FOREIGN KEY").containsAll(
+                Arrays.asList(EXPECTED_FOREIGN_KEYS)));
+
+        assertFailure("fk_reorganization_block", () -> reorganizationProvider.saveRecord(
+                new Reorganization(999L, "0xold2", null)));
+        assertFailure("fk_indexerstatus_block", () -> indexerStatusProvider.saveRecord(
+                new IndexerStatus(999L, IndexerState.SYNCING)));
+    }
+
+    @Test
+    public void testLegacyOrphanTransactionAnomalyFailsExplicitlyAndRollsBackColumnAddition()
+            throws SQLException {
+        createLegacyTables();
+        createLegacySemanticTables();
+        executeUpdate("INSERT INTO \"anomaly\" (\"entityType\", \"entityId\", \"anomalyType\", "
+                + "\"description\") VALUES ('TRANSACTION', '0xmissing', "
+                + "'SUSPICIOUS_VOLUME', 'orphan')");
+        JdbcDataProvider<Block> blockInit = init(Block.class);
+        JdbcDataProvider<Address> addressInit = init(Address.class);
+        JdbcDataProvider<Transaction> transactionInit = init(Transaction.class);
+
+        JdbcDataProvider<Anomaly> brokenAnomalyProvider =
+                new JdbcDataProvider<>(Anomaly.class, connection, false);
+        assertFailure("Cannot migrate anomaly", brokenAnomalyProvider::initDataSource);
+
+        assertEquals(null, columnIsNullable("anomaly", "transactionTxHash"));
+        assertFalse(constraintsByType("FOREIGN KEY").contains("anomaly.fk_anomaly_transaction"));
+        assertNotNull(blockInit);
+        assertNotNull(addressInit);
+        assertNotNull(transactionInit);
+    }
+
+    @Test
     public void testLegacyTablesWithoutReferencesAllowNullToAddressTransaction() {
         initAllProviders();
         blockProvider.saveRecord(new Block(1L, "0xblock1", null, null, 1));
@@ -473,6 +603,38 @@ public class RelationalSchemaPostgresTest extends TestBase {
                 + "\"createdDate\" TIMESTAMP, \"txHash\" VARCHAR(2048), \"tokenId\" BIGINT, "
                 + "\"contractAddress\" VARCHAR(2048), \"fromAddress\" VARCHAR(2048), "
                 + "\"toAddress\" VARCHAR(2048), \"amount\" NUMERIC(30,10))");
+    }
+
+    private void createLegacySemanticTables() throws SQLException {
+        execute("CREATE TABLE \"anomaly\" (\"id\" BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, "
+                + "\"createdDate\" TIMESTAMP, \"entityType\" VARCHAR(2048), "
+                + "\"entityId\" VARCHAR(2048), \"anomalyType\" VARCHAR(2048), "
+                + "\"description\" VARCHAR(2048))");
+        execute("CREATE TABLE \"reorganization\" (\"id\" BIGINT GENERATED BY DEFAULT AS IDENTITY "
+                + "PRIMARY KEY, \"createdDate\" TIMESTAMP, \"blockNumber\" BIGINT, "
+                + "\"oldHash\" VARCHAR(2048), \"newHash\" VARCHAR(2048))");
+        execute("CREATE TABLE \"indexerstatus\" (\"id\" BIGINT GENERATED BY DEFAULT AS IDENTITY "
+                + "PRIMARY KEY, \"createdDate\" TIMESTAMP, \"lastProcessedBlock\" BIGINT NOT NULL, "
+                + "\"status\" VARCHAR(2048) NOT NULL, "
+                + "CONSTRAINT \"ck_indexerstatus_block_non_negative\" "
+                + "CHECK (\"lastProcessedBlock\" >= -1), "
+                + "CONSTRAINT \"ck_indexerstatus_state\" "
+                + "CHECK (\"status\" IN ('SYNCING', 'LAG', 'ERROR')))");
+    }
+
+    private String constraintDefinition(String table, String constraintName) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c "
+                        + "JOIN pg_class t ON t.oid = c.conrelid "
+                        + "JOIN pg_namespace n ON n.oid = t.relnamespace "
+                        + "WHERE n.nspname = current_schema() AND t.relname = ? "
+                        + "AND c.conname = ?")) {
+            statement.setString(1, table);
+            statement.setString(2, constraintName);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                return resultSet.next() ? resultSet.getString(1) : null;
+            }
+        }
     }
 
     private void assertSqlFailure(String expectedFragment, String sql) {

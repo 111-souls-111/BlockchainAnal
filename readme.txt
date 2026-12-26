@@ -5,9 +5,24 @@ BlockchainAnal CLI
 
     mvn clean package
 
+Быстрая проверка без Docker (сборка, все тесты и smoke-тест CSV/XML):
+
+    ./scripts/check.sh
+
 Запуск:
 
     java -jar target/blockchainAnal-1.0-SNAPSHOT.jar --provider <provider> --command <command> [опции]
+
+Удобная обёртка (если настроен PATH):
+
+    anal                              интерактивное меню с циклом выбора команд
+    anal --menu                       то же самое
+    anal -p service -c status -f json разовый запуск с аргументами
+
+Обёртка лежит в scripts/anal; при отсутствии аргументов открывается меню:
+статус индексатора, команды service, список таблиц PostgreSQL, CRUD для
+db/csv/xml, история MongoDB, Ethereum JSON-RPC, ручной ввод аргументов и
+переключение формата table/json.
 
 Общие опции:
 

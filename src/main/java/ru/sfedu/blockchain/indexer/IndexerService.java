@@ -534,6 +534,7 @@ public class IndexerService implements AutoCloseable {
         }
 
         saveOrUpdateBlock(block);
+        resolvePendingReorganizations(blockNumber, accumulator);
         for (Transaction transaction : transactions) {
             ensureAddress(affectedAddresses, transaction.getFromAddress(), false);
             ensureAddress(affectedAddresses, transaction.getToAddress(), false);
@@ -614,6 +615,22 @@ public class IndexerService implements AutoCloseable {
         }
     }
 
+    private void resolvePendingReorganizations(long blockNumber, SyncAccumulator accumulator) {
+        if (accumulator.pendingReorganizations.isEmpty()) {
+            return;
+        }
+        java.util.Iterator<PendingReorganization> iterator =
+                accumulator.pendingReorganizations.iterator();
+        while (iterator.hasNext()) {
+            PendingReorganization pending = iterator.next();
+            if (pending.blockNumber != null && pending.blockNumber == blockNumber) {
+                reorganizationProvider.saveRecord(new Reorganization(pending.blockNumber,
+                        pending.oldHash, pending.canonicalHash));
+                iterator.remove();
+            }
+        }
+    }
+
     private void processOrphans(List<OrphanBlock> orphans, SyncAccumulator accumulator) {
         orphans.sort(Comparator.comparing(orphan -> orphan.block.getBlockNumber()));
         Map<String, Boolean> affectedAddresses = new LinkedHashMap<>();
@@ -630,13 +647,13 @@ public class IndexerService implements AutoCloseable {
                 transactionProvider.deleteRecord(transaction);
             }
             blockProvider.deleteRecord(orphan.block);
-            String newHash = orphan.canonicalHash == null ? "" : orphan.canonicalHash;
-            reorganizationProvider.saveRecord(new Reorganization(blockNumber,
-                    orphan.block.getBlockHash(), newHash));
+            accumulator.pendingReorganizations.add(new PendingReorganization(blockNumber,
+                    orphan.block.getBlockHash(), canonicalHash(orphan.canonicalHash)));
             accumulator.blocksRolledBack++;
             accumulator.reorganizationsDetected++;
             log.info("processOrphans[1]: orphan block rolled back: number=" + blockNumber
-                    + ", oldHash=" + orphan.block.getBlockHash() + ", newHash=" + newHash);
+                    + ", oldHash=" + orphan.block.getBlockHash()
+                    + ", newHash=" + orphan.canonicalHash);
         }
         cleanupTokens(touchedContracts);
         for (Map.Entry<String, Boolean> entry : affectedAddresses.entrySet()) {
@@ -953,9 +970,29 @@ public class IndexerService implements AutoCloseable {
         private int tokenTransfersSaved;
         private int blocksRolledBack;
         private int reorganizationsDetected;
+        private final List<PendingReorganization> pendingReorganizations = new ArrayList<>();
 
         private SyncAccumulator(long lastProcessedBlock) {
             this.lastProcessedBlock = lastProcessedBlock;
+        }
+    }
+
+    private static String canonicalHash(String hash) {
+        return hash == null || hash.isBlank() ? null : hash;
+    }
+
+    /**
+     * Реорганизация, ожидающая сохранения канонического блока для ссылки по blockNumber.
+     */
+    private static class PendingReorganization {
+        private final Long blockNumber;
+        private final String oldHash;
+        private final String canonicalHash;
+
+        private PendingReorganization(Long blockNumber, String oldHash, String canonicalHash) {
+            this.blockNumber = blockNumber;
+            this.oldHash = oldHash;
+            this.canonicalHash = canonicalHash;
         }
     }
 

@@ -155,6 +155,7 @@ public class XmlDataProviderTest extends TestBase {
             assertEquals(EntityType.TRANSACTION, found.getEntityType());
             assertEquals(AnomalyType.SUSPICIOUS_VOLUME, found.getAnomalyType());
             assertEquals("0xtx", found.getEntityId());
+            assertEquals("0xtx", found.getTransactionTxHash());
         } finally {
             anomalyProvider.close();
         }
